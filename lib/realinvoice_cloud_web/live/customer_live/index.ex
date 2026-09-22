@@ -98,11 +98,13 @@ defmodule RealinvoiceCloudWeb.CustomerLive.Index do
           <.table>
             <.table_header>
               <.table_row>
-                <.table_head>Name</.table_head>
-                <.table_head>GSTIN</.table_head>
-                <.table_head>Place of supply</.table_head>
-                <.table_head>Mobile</.table_head>
-                <.table_head>Node</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Name</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">GSTIN</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">
+                  Place of supply
+                </.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Mobile</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
               </.table_row>
             </.table_header>
             <.table_body>

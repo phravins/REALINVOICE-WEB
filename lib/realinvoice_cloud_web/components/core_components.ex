@@ -134,7 +134,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <span class="mb-5 flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <span class={[@icon, "size-6 bg-muted-foreground"]} />
       </span>
-      <h2 class="text-base font-semibold">{@title}</h2>
+      <h2 class="text-sm font-medium">{@title}</h2>
       <p class="mt-1.5 text-sm text-muted-foreground">{@message}</p>
       <p :if={@inner_block != []} class="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
         {render_slot(@inner_block)}
@@ -161,7 +161,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def detail_list(assigns) do
     ~H"""
-    <dl class={["divide-y divide-border border-y border-border", @class]}>
+    <dl class={["divide-y divide-border border-y border-border tabular-nums", @class]}>
       <div
         :for={row <- @row}
         class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-6"
@@ -183,7 +183,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   def section_heading(assigns) do
     ~H"""
     <div class={["mb-4", @class]}>
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+      <h2 class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">
         {@title}
       </h2>
       <p :if={@description} class="mt-1 text-sm text-muted-foreground">{@description}</p>

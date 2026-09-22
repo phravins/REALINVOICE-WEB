@@ -4,7 +4,9 @@ defmodule RealinvoiceCloudWeb.SyncCreditNoteTest do
   everything else: authenticated by node token, idempotent per (node, client_id),
   append-only.
   """
-  use RealinvoiceCloudWeb.ConnCase, async: true
+  # Not async: ingesting a credit note broadcasts on the shared billing topic
+  # (see credit_notes_test.exs).
+  use RealinvoiceCloudWeb.ConnCase, async: false
 
   import RealinvoiceCloud.NodesFixtures
 

@@ -135,13 +135,17 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
           <.table>
             <.table_header>
               <.table_row>
-                <.table_head>Invoice No</.table_head>
-                <.table_head>Date</.table_head>
-                <.table_head>Customer</.table_head>
-                <.table_head>Node</.table_head>
-                <.table_head>Payment</.table_head>
-                <.table_head class="text-right">Credits</.table_head>
-                <.table_head class="text-right">Grand Total</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Invoice No</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Date</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Customer</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Payment</.table_head>
+                <.table_head class="text-right font-normal text-tertiary-foreground">
+                  Credits
+                </.table_head>
+                <.table_head class="text-right font-normal text-tertiary-foreground">
+                  Grand Total
+                </.table_head>
               </.table_row>
             </.table_header>
             <.table_body phx-update="stream" id="invoices">

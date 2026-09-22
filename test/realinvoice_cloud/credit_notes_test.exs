@@ -1,5 +1,8 @@
 defmodule RealinvoiceCloud.CreditNotesTest do
-  use RealinvoiceCloud.DataCase, async: true
+  # Not async: creating a credit note broadcasts on the shared billing topic,
+  # and a LiveView test running concurrently would pick up a record its own
+  # sandbox connection cannot read.
+  use RealinvoiceCloud.DataCase, async: false
 
   import RealinvoiceCloud.BillingFixtures
 

@@ -97,11 +97,19 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Show do
             <.table>
               <.table_header>
                 <.table_row>
-                  <.table_head>Item</.table_head>
-                  <.table_head class="text-right">Qty</.table_head>
-                  <.table_head class="text-right">Rate</.table_head>
-                  <.table_head class="text-right">Tax</.table_head>
-                  <.table_head class="text-right">Line total</.table_head>
+                  <.table_head class="font-normal text-tertiary-foreground">Item</.table_head>
+                  <.table_head class="text-right font-normal text-tertiary-foreground">
+                    Qty
+                  </.table_head>
+                  <.table_head class="text-right font-normal text-tertiary-foreground">
+                    Rate
+                  </.table_head>
+                  <.table_head class="text-right font-normal text-tertiary-foreground">
+                    Tax
+                  </.table_head>
+                  <.table_head class="text-right font-normal text-tertiary-foreground">
+                    Line total
+                  </.table_head>
                 </.table_row>
               </.table_header>
               <.table_body>
@@ -191,11 +199,19 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Show do
                 <.table>
                   <.table_header>
                     <.table_row>
-                      <.table_head>Item</.table_head>
-                      <.table_head class="text-right">Qty</.table_head>
-                      <.table_head class="text-right">Rate</.table_head>
-                      <.table_head class="text-right">Tax</.table_head>
-                      <.table_head class="text-right">Line total</.table_head>
+                      <.table_head class="font-normal text-tertiary-foreground">Item</.table_head>
+                      <.table_head class="text-right font-normal text-tertiary-foreground">
+                        Qty
+                      </.table_head>
+                      <.table_head class="text-right font-normal text-tertiary-foreground">
+                        Rate
+                      </.table_head>
+                      <.table_head class="text-right font-normal text-tertiary-foreground">
+                        Tax
+                      </.table_head>
+                      <.table_head class="text-right font-normal text-tertiary-foreground">
+                        Line total
+                      </.table_head>
                     </.table_row>
                   </.table_header>
                   <.table_body>

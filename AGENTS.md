@@ -20,6 +20,21 @@ the generated Phoenix guidance below:
   the Office Console: rust accent on warm cream/charcoal neutrals, flat surfaces,
   small radii. Both light and dark are defined; dark is a `.dark` class on
   `<html>`, driven by the inline script in `root.html.heex`.
+- **Typography is Twenty CRM's, ported 1:1** — see `docs/DESIGN_TOKENS.md`, which
+  names the source file and commit for every value. Two rules follow from it:
+  - **`text-sm` is body text (13px)**, not Tailwind's default 14px. Read the size
+    utilities by role: `text-2xs` 11px caps labels, `text-xs` 12px captions,
+    `text-sm` 13px body, `text-base` 16px, `text-xl` 24px. `body` already sets
+    13px, so an element only names a size to step off the body line.
+  - **Hierarchy is carried by colour, not size.** The ladder is
+    `text-foreground` → `text-muted-foreground` → `text-tertiary-foreground` →
+    `text-faint-foreground` → `text-disabled-foreground`. A column header, a
+    caption and a body line are all 13px; they differ only in which step they
+    sit on. Don't shrink text to make it quieter.
+- SaladUI concatenates some of its component classes instead of merging them
+  (`sidebar_group_label` is one), so a class you pass can silently lose to its
+  own. Where `classes/1` is used, TwMerge resolves the conflict and passing a
+  class works; where `Enum.join` is used, it does not — check before assuming.
 - **Two layouts.** Signed-in screens use `<Layouts.app ... active={:section}
   title="…">`; the login screens use `<Layouts.auth flash={@flash}>`.
 - **There is no public registration.** Accounts are provisioned by

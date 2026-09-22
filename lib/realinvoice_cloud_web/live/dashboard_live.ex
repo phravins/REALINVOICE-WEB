@@ -155,9 +155,9 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
     ~H"""
     <.card class="shadow-none">
       <.card_content class="p-5">
-        <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{@label}</p>
-        <p class="mt-2 text-2xl font-semibold tabular-nums">{@value}</p>
-        <p :if={@hint} class="mt-1 text-xs text-muted-foreground">{@hint}</p>
+        <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
+        <p class="mt-2 text-xl font-semibold tabular-nums">{@value}</p>
+        <p :if={@hint} class="mt-1 text-xs text-tertiary-foreground">{@hint}</p>
       </.card_content>
     </.card>
     """

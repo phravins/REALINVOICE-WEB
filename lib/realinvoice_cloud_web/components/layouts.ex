@@ -62,14 +62,24 @@ defmodule RealinvoiceCloudWeb.Layouts do
             </span>
             <span class="flex flex-col group-data-[collapsible=icon]:hidden">
               <span class="text-sm font-semibold leading-tight">RealInvoice</span>
-              <span class="text-xs leading-tight text-muted-foreground">Back office</span>
+              <span class="text-xs leading-tight text-tertiary-foreground">Back office</span>
             </span>
           </.link>
         </.sidebar_header>
 
         <.sidebar_content class="px-2">
           <.sidebar_group>
-            <.sidebar_group_label>Sections</.sidebar_group_label>
+            <div
+              data-sidebar="group-label"
+              class={[
+                "flex h-8 shrink-0 items-center px-2 duration-200 ease-linear",
+                "text-2xs font-semibold uppercase tracking-wider text-faint-foreground",
+                "transition-[margin,opa] group-data-[collapsible=icon]:-mt-8",
+                "group-data-[collapsible=icon]:opacity-0"
+              ]}
+            >
+              Sections
+            </div>
             <.sidebar_group_content>
               <.sidebar_menu>
                 <.sidebar_menu_item :for={item <- @nav}>
@@ -90,8 +100,8 @@ defmodule RealinvoiceCloudWeb.Layouts do
           <.sidebar_trigger target="main-sidebar" class="hidden md:inline-flex" />
 
           <div class="min-w-0 flex-1">
-            <h1 :if={@title} class="truncate text-base font-semibold">{@title}</h1>
-            <p :if={@subtitle} class="truncate text-xs text-muted-foreground">{@subtitle}</p>
+            <h1 :if={@title} class="truncate text-sm font-medium">{@title}</h1>
+            <p :if={@subtitle} class="truncate text-xs text-tertiary-foreground">{@subtitle}</p>
           </div>
 
           <div class="flex items-center gap-1">
