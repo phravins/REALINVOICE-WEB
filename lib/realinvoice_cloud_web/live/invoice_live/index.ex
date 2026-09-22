@@ -113,6 +113,14 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
       title="Invoices"
       subtitle="Everything your billing desks have sent up"
     >
+      <:actions>
+        <.link navigate={~p"/invoices/new"}>
+          <.button size="sm">
+            <.icon name="hero-plus" class="mr-1.5 size-4" /> New invoice
+          </.button>
+        </.link>
+      </:actions>
+
       <div class="space-y-6">
         <.filter_bar filters={@filters} nodes={@nodes} filtered?={@filtered?} />
 

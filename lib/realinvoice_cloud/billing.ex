@@ -2,12 +2,28 @@ defmodule RealinvoiceCloud.Billing do
   @moduledoc """
   Reading and writing the billing data synced up from the desktop app.
 
-  Everything in here is currently read-only from the back office's point of
-  view: rows arrive from a billing desk (today only via `priv/repo/seeds.exs`,
-  later via the ingest API) and the back office reports on them. There is
-  deliberately no update or delete API — who owns editing this data, the cloud
-  or the desk, is an open question and guessing at it now would be the wrong
-  kind of commitment.
+  Most rows here belong to a billing desk: they arrive through the ingest API,
+  the desk is the authority on them, and the back office reports on them without
+  rewriting them. A synced invoice is still append-only and its figures are
+  still stored exactly as sent.
+
+  ## Documents the back office raises itself
+
+  The office can also raise its own invoices and keep its own customer records.
+  Those are not desk rows and must never be confused with them, so they carry
+  their own desk id — `cloud_desk/0`, "CLOUD". Three things follow:
+
+    * **Numbering can never collide.** `invoice_no` is unique *per desk*, so a
+      cloud series and a desk's series are independent by construction.
+    * **Provenance is visible.** The Node column on any list says where a
+      document came from; nothing has to be inferred from a null.
+    * **The cloud computes only its own figures.** `create_manual_invoice/1`
+      totals its lines through `RealinvoiceCloud.Billing.Gst`. A desk's figures
+      are still never recomputed.
+
+  Editing a *synced* customer is allowed but is a local override: that desk owns
+  the record and the next sync of it wins. `owned_by_desk?/1` is what the UI
+  warns on.
 
   ## Live updates
 
@@ -25,12 +41,35 @@ defmodule RealinvoiceCloud.Billing do
   alias Phoenix.PubSub
   alias RealinvoiceCloud.Billing.CreditNote
   alias RealinvoiceCloud.Billing.Customer
+  alias RealinvoiceCloud.Billing.Gst
   alias RealinvoiceCloud.Billing.Invoice
   alias RealinvoiceCloud.Billing.InvoiceLine
   alias RealinvoiceCloud.Billing.Item
   alias RealinvoiceCloud.Repo
 
   @topic "billing:invoices"
+
+  # The desk id every document raised in the back office is filed under. A real
+  # value rather than a null: invoice numbering, the Node filter and the
+  # dashboard's per-desk breakdown all key off this column, and each of them
+  # would need a special case for "no desk".
+  @cloud_desk "CLOUD"
+
+  @doc """
+  The desk id documents raised in the back office are filed under.
+  """
+  def cloud_desk, do: @cloud_desk
+
+  @doc """
+  Whether a record belongs to a billing desk rather than to the back office.
+
+  A desk-owned record can be edited here, but the desk that owns it wins on its
+  next sync, so the UI says so before anyone types.
+  """
+  def owned_by_desk?(%Customer{store_node_id: @cloud_desk}), do: false
+  def owned_by_desk?(%Customer{}), do: true
+  def owned_by_desk?(%Invoice{store_node_id: @cloud_desk}), do: false
+  def owned_by_desk?(%Invoice{}), do: true
 
   @doc """
   Subscribes the calling process to invoice activity.
@@ -149,6 +188,146 @@ defmodule RealinvoiceCloud.Billing do
         {:error, changeset}
     end
   end
+
+  @doc """
+  Raises an invoice in the back office, under the cloud desk.
+
+  The caller supplies the customer, date, payment type and lines; everything
+  else is this function's job:
+
+    * the **number** is allocated from the cloud desk's own series, inside the
+      same transaction that inserts the invoice, so two people saving at once
+      cannot be handed the same one — the unique index is the referee and the
+      loser retries
+    * the **totals** are computed from the lines by
+      `RealinvoiceCloud.Billing.Gst`, using the customer's place of supply to
+      decide CGST + SGST or IGST
+    * `created_by` is whoever was signed in, so the document says who raised it
+
+  Returns `{:ok, invoice}` or `{:error, changeset}`, and broadcasts like any
+  other new invoice so open screens pick it up.
+  """
+  def create_manual_invoice(attrs) do
+    attrs = Map.new(attrs, fn {key, value} -> {to_string(key), value} end)
+
+    case parse_date(Map.get(attrs, "date")) do
+      {:ok, date} -> build_manual_invoice(attrs, date)
+      _invalid -> {:error, invalid_date(attrs)}
+    end
+  end
+
+  # The form hands dates over as ISO strings; a caller in Elixir has a Date.
+  defp parse_date(nil), do: {:ok, Date.utc_today()}
+  defp parse_date(""), do: {:ok, Date.utc_today()}
+  defp parse_date(%Date{} = date), do: {:ok, date}
+  defp parse_date(value) when is_binary(value), do: Date.from_iso8601(value)
+  defp parse_date(_other), do: :error
+
+  # A date we cannot read is reported as a date problem rather than silently
+  # becoming today — the number a document is filed under depends on it.
+  defp invalid_date(attrs) do
+    %Invoice{}
+    |> Invoice.changeset(Map.delete(attrs, "date"))
+    |> Ecto.Changeset.add_error(:date, "is invalid")
+  end
+
+  defp build_manual_invoice(attrs, date) do
+    lines = Map.get(attrs, "lines", [])
+    customer = fetch_customer(Map.get(attrs, "customer_id"))
+
+    totals = Gst.totals(lines, customer && customer.place_of_supply)
+
+    priced_lines =
+      lines
+      |> Enum.zip(totals.lines)
+      |> Enum.map(fn {line, priced} ->
+        %{
+          item_id: line[:item_id] || line["item_id"],
+          qty: priced.qty,
+          rate: priced.rate,
+          tax_rate: priced.tax_rate,
+          line_total: priced.line_total
+        }
+      end)
+
+    insert_manual_invoice(
+      %{
+        date: date,
+        customer_id: customer && customer.id,
+        payment_type: Map.get(attrs, "payment_type"),
+        created_by: Map.get(attrs, "created_by"),
+        store_node_id: @cloud_desk,
+        subtotal: totals.subtotal,
+        cgst: totals.cgst,
+        sgst: totals.sgst,
+        igst: totals.igst,
+        grand_total: totals.grand_total,
+        lines: priced_lines
+      },
+      2
+    )
+  end
+
+  # The number is read and used inside one transaction, and a collision is
+  # simply retried: cheaper than locking the table, and correct either way
+  # because the unique index is what actually decides.
+  defp insert_manual_invoice(attrs, attempts_left) do
+    result =
+      Repo.transaction(fn ->
+        attrs
+        |> Map.put(:invoice_no, next_invoice_no(@cloud_desk, attrs.date))
+        |> then(&Invoice.changeset(%Invoice{}, &1))
+        |> Repo.insert()
+      end)
+
+    case result do
+      {:ok, {:ok, invoice}} ->
+        invoice = get_invoice!(invoice.id)
+        broadcast({:invoice_created, invoice})
+        {:ok, invoice}
+
+      {:ok, {:error, changeset}} ->
+        if attempts_left > 1 and taken_number?(changeset) do
+          insert_manual_invoice(attrs, attempts_left - 1)
+        else
+          {:error, changeset}
+        end
+    end
+  end
+
+  defp taken_number?(changeset) do
+    Enum.any?(changeset.errors, fn {field, _} -> field in [:invoice_no, :store_node_id] end)
+  end
+
+  @doc """
+  The next invoice number in a desk's own series, e.g. `RI-2026-0004`.
+
+  Per desk and per year: each desk numbers its own invoices and they all start
+  again at 0001. Only numbers already in that year's series are considered, so a
+  desk that synced a differently shaped number cannot derail the count.
+  """
+  def next_invoice_no(store_node_id, date \\ Date.utc_today()) do
+    prefix = "RI-#{date.year}-"
+
+    last =
+      Invoice
+      |> where([i], i.store_node_id == ^store_node_id and like(i.invoice_no, ^(prefix <> "%")))
+      |> select([i], max(i.invoice_no))
+      |> Repo.one()
+
+    next =
+      case last && Integer.parse(String.trim_leading(last, prefix)) do
+        {number, _rest} -> number + 1
+        _no_series_yet -> 1
+      end
+
+    prefix <> String.pad_leading(to_string(next), 4, "0")
+  end
+
+  defp fetch_customer(nil), do: nil
+  defp fetch_customer(""), do: nil
+  defp fetch_customer(%Customer{} = customer), do: customer
+  defp fetch_customer(id), do: Repo.get(Customer, id)
 
   @doc """
   Reports whether an invoice would appear in a list built with these filters.
@@ -286,6 +465,66 @@ defmodule RealinvoiceCloud.Billing do
       _other, query ->
         query
     end)
+  end
+
+  @doc """
+  One customer, with the invoices raised against them (newest first).
+  """
+  def get_customer!(id) do
+    Repo.get!(Customer, id)
+  end
+
+  @doc """
+  The invoices billed to a customer, newest first, net of any credits.
+  """
+  def list_invoices_for_customer(customer_id) do
+    Invoice
+    |> where([i], i.customer_id == ^customer_id)
+    |> with_credit_totals()
+    |> order_by([i], desc: i.date, desc: i.id)
+    |> Repo.all()
+  end
+
+  @doc """
+  A changeset for the customer form.
+  """
+  def change_customer(customer \\ %Customer{}, attrs \\ %{}) do
+    Customer.changeset(customer, attrs)
+  end
+
+  @doc """
+  Records a customer in the back office, under the cloud desk.
+
+  The desk id is not the caller's to choose: a record typed here belongs to the
+  office, and saying so is what keeps it distinguishable from a desk's own.
+  """
+  def create_customer(attrs) do
+    attrs =
+      attrs
+      |> Map.new(fn {key, value} -> {to_string(key), value} end)
+      |> Map.put("store_node_id", @cloud_desk)
+
+    %Customer{}
+    |> Customer.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Updates a customer record.
+
+  Allowed for a desk-owned record too, but that is a local override and the
+  desk wins on its next sync — see `owned_by_desk?/1`. The desk id itself is
+  never changed: it is where the record came from, not a preference.
+  """
+  def update_customer(%Customer{} = customer, attrs) do
+    attrs =
+      attrs
+      |> Map.new(fn {key, value} -> {to_string(key), value} end)
+      |> Map.delete("store_node_id")
+
+    customer
+    |> Customer.changeset(attrs)
+    |> Repo.update()
   end
 
   ## Items

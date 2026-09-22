@@ -54,9 +54,21 @@ the generated Phoenix guidance below:
   not arithmetic.
 - **Money is `Decimal`, never a float**, and is rendered through
   `RealinvoiceCloudWeb.Format.money/1` (Indian digit grouping).
-- The billing tables are **read-only from the back office**: no create, update or
-  delete UI or context functions, because who owns editing this data — cloud or
-  desk — is not yet decided. Do not add one on a guess.
+- **Desk rows are still the desk's.** A synced invoice is append-only and its
+  figures are stored exactly as sent; nothing here rewrites one, and there is no
+  delete UI or context function for any billing table.
+- **The back office can raise its own documents**, and they are kept separate by
+  their desk id, not by a null: `Billing.cloud_desk/0` ("CLOUD"). Invoice numbers
+  are unique per desk, so the office's series and a till's can never collide, and
+  `Billing.owned_by_desk?/1` is what the UI checks before letting someone edit a
+  record a desk owns (allowed, but the desk wins on its next sync — say so).
+  - `Billing.create_manual_invoice/1` is the only way to raise one. It allocates
+    the number inside the inserting transaction (`next_invoice_no/2`, retried on
+    collision), totals the lines through `RealinvoiceCloud.Billing.Gst`, and
+    broadcasts like any other invoice.
+  - **`Gst` computes only the office's own figures.** A desk's are never
+    recomputed — that rule is unchanged and is the reason the module's doc says
+    so twice. If you need a total for a synced invoice, read it.
 - **Ingest lives in `RealinvoiceCloud.Sync`**, behind `POST /api/sync/ingest`.
   Its rules — idempotency by the desk's `client_id`, append-only invoices,
   upserted customers/items, one transaction per row so a bad row does not sink

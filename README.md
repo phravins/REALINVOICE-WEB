@@ -87,6 +87,30 @@ invoices. Such an invoice shows as "Counter sale".
 cashier accounts, so it stores whatever the desk sends rather than resolving it
 to a user.
 
+### Documents the office raises itself
+
+Most rows here belong to a billing desk. The office can also raise its own
+invoices (**Invoices → New invoice**) and keep its own customer records
+(**Customers → New customer**), for a sale that did not go through a till.
+
+Those are not desk rows and are never mixed up with them, because they carry
+their own desk id — `CLOUD`:
+
+  * **Numbering cannot collide.** `invoice_no` is unique *per desk*, so the
+    office's series and a till's are independent by construction. The number is
+    allocated inside the transaction that inserts the invoice, so two people
+    saving at once cannot be handed the same one.
+  * **Provenance stays visible.** The Node column says `CLOUD`; the dashboard's
+    per-desk breakdown and the node filter treat it like any other desk.
+  * **Only these figures are computed here.** `RealinvoiceCloud.Billing.Gst`
+    totals the lines — per-line rounding, CGST + SGST within Tamil Nadu and IGST
+    outside it, a counter sale billed where it stands. A *desk's* figures are
+    still never recomputed.
+
+A customer that came up from a till can be corrected here too, but that desk
+owns the record: the next sync of it wins, and the form says so before you type.
+Nothing in the back office deletes a billing record.
+
 ### Credit notes
 
 A credit note corrects an invoice the desk has already issued. It is a separate

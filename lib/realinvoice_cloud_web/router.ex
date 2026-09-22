@@ -58,8 +58,15 @@ defmodule RealinvoiceCloudWeb.Router do
       live "/", DashboardLive, :dashboard
 
       live "/invoices", InvoiceLive.Index, :index
+      # Before "/invoices/:id", or "new" would be read as an invoice id.
+      live "/invoices/new", InvoiceLive.New, :new
       live "/invoices/:id", InvoiceLive.Show, :show
+
       live "/customers", CustomerLive.Index, :index
+      live "/customers/new", CustomerLive.Form, :new
+      live "/customers/:id", CustomerLive.Show, :show
+      live "/customers/:id/edit", CustomerLive.Form, :edit
+
       live "/items", ItemLive.Index, :index
 
       live "/nodes", NodeLive.Index, :index
