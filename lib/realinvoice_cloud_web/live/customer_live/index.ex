@@ -1,9 +1,12 @@
 defmodule RealinvoiceCloudWeb.CustomerLive.Index do
   @moduledoc """
-  The customer book, as recorded by the billing desks.
+  The customer book: what the desks have sent up, plus whatever the office has
+  recorded itself.
 
-  Read-only: whether the cloud or the desk owns editing a customer record is an
-  open question, so there is no create or edit UI here yet.
+  A row leads to that customer's page, where their details and everything billed
+  to them live. Who owns a record is visible in the Node column — see
+  `RealinvoiceCloud.Billing` for why a record typed here is filed under its own
+  desk id rather than under a null.
   """
   use RealinvoiceCloudWeb, :live_view
 
@@ -57,6 +60,14 @@ defmodule RealinvoiceCloudWeb.CustomerLive.Index do
       title="Customers"
       subtitle="Customer records synced up from your billing desks"
     >
+      <:actions>
+        <.link navigate={~p"/customers/new"}>
+          <.button size="sm">
+            <.icon name="hero-plus" class="mr-1.5 size-4" /> New customer
+          </.button>
+        </.link>
+      </:actions>
+
       <div class="space-y-6">
         <form
           id="customer-filters"
@@ -98,16 +109,26 @@ defmodule RealinvoiceCloudWeb.CustomerLive.Index do
           <.table>
             <.table_header>
               <.table_row>
-                <.table_head>Name</.table_head>
-                <.table_head>GSTIN</.table_head>
-                <.table_head>Place of supply</.table_head>
-                <.table_head>Mobile</.table_head>
-                <.table_head>Node</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Name</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">GSTIN</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">
+                  Place of supply
+                </.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Mobile</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
               </.table_row>
             </.table_header>
             <.table_body>
-              <.table_row :for={customer <- @customers}>
-                <.table_cell class="font-medium">{customer.name}</.table_cell>
+              <.table_row
+                :for={customer <- @customers}
+                class="cursor-pointer"
+                phx-click={JS.navigate(~p"/customers/#{customer}")}
+              >
+                <.table_cell class="font-medium">
+                  <.link navigate={~p"/customers/#{customer}"} class="hover:underline">
+                    {customer.name}
+                  </.link>
+                </.table_cell>
                 <.table_cell class="whitespace-nowrap">{customer.gstin || "—"}</.table_cell>
                 <.table_cell>{customer.place_of_supply || "—"}</.table_cell>
                 <.table_cell class="whitespace-nowrap">{customer.mobile || "—"}</.table_cell>
@@ -128,7 +149,9 @@ defmodule RealinvoiceCloudWeb.CustomerLive.Index do
               do: "No customer matches this search.",
               else: "Customers will appear here once your billing desks start syncing."
           }
-        />
+        >
+          You can also record one yourself with <strong>New customer</strong>.
+        </.empty_state>
       </div>
     </Layouts.app>
     """

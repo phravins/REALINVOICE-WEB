@@ -113,6 +113,14 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
       title="Invoices"
       subtitle="Everything your billing desks have sent up"
     >
+      <:actions>
+        <.link navigate={~p"/invoices/new"}>
+          <.button size="sm">
+            <.icon name="hero-plus" class="mr-1.5 size-4" /> New invoice
+          </.button>
+        </.link>
+      </:actions>
+
       <div class="space-y-6">
         <.filter_bar filters={@filters} nodes={@nodes} filtered?={@filtered?} />
 
@@ -135,13 +143,17 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
           <.table>
             <.table_header>
               <.table_row>
-                <.table_head>Invoice No</.table_head>
-                <.table_head>Date</.table_head>
-                <.table_head>Customer</.table_head>
-                <.table_head>Node</.table_head>
-                <.table_head>Payment</.table_head>
-                <.table_head class="text-right">Credits</.table_head>
-                <.table_head class="text-right">Grand Total</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Invoice No</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Date</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Customer</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Payment</.table_head>
+                <.table_head class="text-right font-normal text-tertiary-foreground">
+                  Credits
+                </.table_head>
+                <.table_head class="text-right font-normal text-tertiary-foreground">
+                  Grand Total
+                </.table_head>
               </.table_row>
             </.table_header>
             <.table_body phx-update="stream" id="invoices">

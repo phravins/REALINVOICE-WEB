@@ -98,12 +98,14 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
           <.table>
             <.table_header>
               <.table_row>
-                <.table_head>Code</.table_head>
-                <.table_head>Description</.table_head>
-                <.table_head>UOM</.table_head>
-                <.table_head class="text-right">Rate</.table_head>
-                <.table_head class="text-right">Tax</.table_head>
-                <.table_head>Node</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Code</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Description</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">UOM</.table_head>
+                <.table_head class="text-right font-normal text-tertiary-foreground">
+                  Rate
+                </.table_head>
+                <.table_head class="text-right font-normal text-tertiary-foreground">Tax</.table_head>
+                <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
               </.table_row>
             </.table_header>
             <.table_body>

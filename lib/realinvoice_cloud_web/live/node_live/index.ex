@@ -127,11 +127,13 @@ defmodule RealinvoiceCloudWeb.NodeLive.Index do
             <.table>
               <.table_header>
                 <.table_row>
-                  <.table_head>Name</.table_head>
-                  <.table_head>Status</.table_head>
-                  <.table_head>Last seen</.table_head>
-                  <.table_head>Registered</.table_head>
-                  <.table_head class="text-right">Actions</.table_head>
+                  <.table_head class="font-normal text-tertiary-foreground">Name</.table_head>
+                  <.table_head class="font-normal text-tertiary-foreground">Status</.table_head>
+                  <.table_head class="font-normal text-tertiary-foreground">Last seen</.table_head>
+                  <.table_head class="font-normal text-tertiary-foreground">Registered</.table_head>
+                  <.table_head class="text-right font-normal text-tertiary-foreground">
+                    Actions
+                  </.table_head>
                 </.table_row>
               </.table_header>
               <.table_body>

@@ -79,11 +79,12 @@ defmodule RealinvoiceCloudWeb.CatalogueLiveTest do
       refute html =~ "Kaveri Infotech LLP"
     end
 
-    test "offers no way to create or edit a customer", %{conn: conn} do
+    test "offers a way to record a customer, but never to delete one", %{conn: conn} do
       {:ok, _lv, html} = live(conn, ~p"/customers")
 
-      refute html =~ "New customer"
-      refute html =~ "Edit"
+      # The office keeps its own customer book (see BackOfficeWritesLiveTest),
+      # but nothing here removes a record — a desk's history depends on them.
+      assert html =~ "New customer"
       refute html =~ "Delete"
     end
   end
