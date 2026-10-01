@@ -167,6 +167,23 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
   end
 
   describe "the invoice detail view" do
+    test "offers PDF download and a separate print preview", %{conn: conn} do
+      invoice = invoice_fixture()
+      {:ok, view, _html} = live(conn, ~p"/invoices/#{invoice}")
+
+      assert has_element?(view, "#invoice-document")
+
+      assert has_element?(
+               view,
+               "form[action='/invoices/#{invoice.id}/download'] #download-invoice-pdf"
+             )
+
+      assert has_element?(
+               view,
+               "form[action='/invoices/#{invoice.id}/print'][target='_blank'] #preview-invoice"
+             )
+    end
+
     test "shows the line items and the summary exactly as stored", %{conn: conn} do
       customer =
         customer_fixture(%{

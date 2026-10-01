@@ -4,6 +4,7 @@
 @import "tailwindcss" source(none);
 @import "phoenix-colocated/realinvoice_cloud/colocated.css";
 @import "./salad_ui.css";
+@import "./invoice.css";
 @import "../vendor/tw-animate.css";
 
 @source "../css";
@@ -93,6 +94,13 @@
    --------------------------------------------------------------------------- */
 @layer base {
   :root {
+    /* Invoice paper stays light in both app themes and when printed. */
+    --invoice-paper: #ffffff;
+    --invoice-ink: #333333;
+    --invoice-muted: #666666;
+    --invoice-accent: #c1571f;
+    --invoice-border: #e5e0d6;
+    --invoice-tint: #f7f4ee;
     /* surfaces */
     --background: #fdfcfa;
     --card: #ffffff;

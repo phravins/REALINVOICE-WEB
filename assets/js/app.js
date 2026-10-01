@@ -61,6 +61,11 @@ liveSocket.connect()
 // >> liveSocket.disableLatencySim()
 window.liveSocket = liveSocket
 
+// The standalone invoice preview shares this bundle with LiveView pages.
+document.addEventListener("click", event => {
+  if (event.target.closest("[data-invoice-print]")) window.print()
+})
+
 // The lines below enable quality of life phoenix_live_reload
 // development features:
 //

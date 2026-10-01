@@ -70,8 +70,6 @@ defmodule RealinvoiceCloud.Sync do
   alias RealinvoiceCloud.Billing
   alias RealinvoiceCloud.Nodes.Node
 
-  require Logger
-
   @row_types ~w(customer item invoice invoice_line credit_note credit_note_line)
   @max_rows 1000
 

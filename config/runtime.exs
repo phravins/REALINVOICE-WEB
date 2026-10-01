@@ -23,6 +23,18 @@ end
 config :realinvoice_cloud, RealinvoiceCloudWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# Optional real business details for the invoice document. Do not invent GSTINs
+# or addresses: absent fields are omitted and the billing desk remains visible.
+config :realinvoice_cloud,
+  invoice_pdf_browser: System.get_env("INVOICE_PDF_BROWSER"),
+  invoice_issuer: [
+    name: System.get_env("INVOICE_BUSINESS_NAME", "RealInvoice"),
+    address: System.get_env("INVOICE_BUSINESS_ADDRESS"),
+    gstin: System.get_env("INVOICE_BUSINESS_GSTIN"),
+    email: System.get_env("INVOICE_BUSINESS_EMAIL"),
+    phone: System.get_env("INVOICE_BUSINESS_PHONE")
+  ]
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :realinvoice_cloud, RealinvoiceCloudWeb.Endpoint,

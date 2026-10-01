@@ -53,6 +53,10 @@ defmodule RealinvoiceCloudWeb.Router do
   scope "/", RealinvoiceCloudWeb do
     pipe_through [:browser, :require_authenticated_user]
 
+    # Document exports are protected by the same staff session as the LiveViews.
+    get "/invoices/:id/print", InvoiceExportController, :print
+    get "/invoices/:id/download", InvoiceExportController, :download
+
     live_session :require_authenticated_user,
       on_mount: [{RealinvoiceCloudWeb.UserAuth, :require_authenticated}] do
       live "/", DashboardLive, :dashboard

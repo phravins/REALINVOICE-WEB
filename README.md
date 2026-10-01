@@ -20,6 +20,10 @@ API token issued from the back office; the screens update live as it arrives.
 
 You need Elixir 1.17+, Erlang/OTP 25+, and a Postgres you can reach.
 
+On Windows, install Visual Studio Build Tools with the **Desktop development
+with C++** workload and run the first setup from **Developer PowerShell for
+VS 2022**. The `bcrypt_elixir` dependency needs its C compiler and `nmake`.
+
 ```sh
 mix setup                       # deps, database, seed admin, assets
 mix phx.server                  # http://localhost:4000
@@ -33,9 +37,8 @@ admin@realinvoice.local / realinvoice-dev-password
 
 Sign in with it at `/users/log-in`. There is no sign-up page — see below.
 
-> **No `mix.lock` yet.** This stage was built in an environment that could not
-> reach `repo.hex.pm`, so the lockfile was never generated. The first
-> `mix deps.get` on a machine with Hex access will create one — commit it.
+`mix.lock` records the dependency versions used by the application. Keep it
+under version control so subsequent setups use the same versions.
 
 ### Database configuration
 
@@ -49,6 +52,34 @@ PGUSER=me PGPASSWORD=secret PGHOST=db.local mix phx.server
 
 Production reads `DATABASE_URL` and `SECRET_KEY_BASE` at runtime
 (`config/runtime.exs`). No production credentials live in this repo.
+
+## Invoice documents and PDF downloads
+
+Open any saved invoice to see its RealInvoice document. **Download PDF** sends
+an A4 PDF attachment directly; **Print / preview** opens the same document in a
+separate tab, where **Print invoice** opens the browser's print dialog. The
+preview can also be saved as a PDF from that dialog.
+
+The layout is an original RealInvoice adaptation of
+[Zoho Invoice's public Simple template](https://www.zoho.com/invoice/invoice-templates/sample/zoho-invoice-simple-template.pdf):
+brand and invoice number, seller and customer, invoice metadata, line items,
+GST summary, notes and amount in words. The screen, print view and download
+share one component and stylesheet. Exports read stored desk totals and show
+credit notes separately, alongside the original and net totals. They do not
+change the invoice or imply that its net total is an unpaid balance.
+
+PDF generation uses a locally installed Chrome, Chromium or Edge. No invoice
+data is uploaded to an external service. Windows installations are discovered
+automatically; Linux hosts should install Chromium or set `INVOICE_PDF_BROWSER`
+to the browser executable. Each render uses a private temporary directory,
+embedded local fonts and a 20-second timeout. Temporary invoice files are
+removed when rendering ends. Both export URLs require a staff session and
+responses are marked `private, no-store`.
+
+Optional business details can be set at startup with
+`INVOICE_BUSINESS_NAME`, `INVOICE_BUSINESS_ADDRESS`, `INVOICE_BUSINESS_GSTIN`,
+`INVOICE_BUSINESS_EMAIL` and `INVOICE_BUSINESS_PHONE`. The name defaults to
+RealInvoice, the billing desk is always shown, and absent details are omitted.
 
 ## Data model
 
