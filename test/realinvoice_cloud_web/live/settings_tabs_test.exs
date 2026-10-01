@@ -1,0 +1,56 @@
+defmodule RealinvoiceCloudWeb.SettingsTabsTest do
+  use RealinvoiceCloudWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import RealinvoiceCloud.AccountsFixtures
+
+  setup %{conn: conn} do
+    user = user_fixture()
+    %{conn: log_in_user(conn, user), user: user}
+  end
+
+  test "opens on the profile tab with the banner and avatar", %{conn: conn} do
+    {:ok, lv, _html} = live(conn, ~p"/settings")
+
+    assert has_element?(lv, "#settings-profile svg")
+    assert has_element?(lv, ~s{#settings-tab-profile[aria-current="page"]})
+    assert has_element?(lv, ~s{#settings-profile a[href="/profile/edit"]})
+  end
+
+  test "each tab can be opened directly and by clicking", %{conn: conn} do
+    {:ok, lv, _html} = live(conn, ~p"/settings")
+
+    for {tab, section} <- [
+          {"account", "#settings-account"},
+          {"appearance", "#settings-appearance"},
+          {"desks", "#settings-desks"},
+          {"about", "#settings-about"}
+        ] do
+      lv |> element("#settings-tab-#{tab}") |> render_click()
+      assert_patch(lv, "/settings?tab=#{tab}")
+      assert has_element?(lv, section)
+    end
+  end
+
+  test "an unknown tab falls back to the profile tab", %{conn: conn} do
+    {:ok, lv, _html} = live(conn, ~p"/settings?tab=nonsense")
+
+    assert has_element?(lv, "#settings-profile")
+  end
+
+  test "appearance offers light, dark and system", %{conn: conn} do
+    {:ok, lv, _html} = live(conn, ~p"/settings?tab=appearance")
+
+    for theme <- ~w(light dark system) do
+      assert has_element?(lv, ~s{#theme-#{theme}[data-phx-theme="#{theme}"]})
+    end
+  end
+
+  test "account tab shows how this person signs in", %{conn: conn, user: user} do
+    {:ok, _lv, html} = live(conn, ~p"/settings?tab=account")
+
+    assert html =~ user.email
+    assert html =~ "Signing in"
+    assert html =~ ~s(href="/users/settings")
+  end
+end

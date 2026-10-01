@@ -42,6 +42,12 @@ defmodule RealinvoiceCloud.Billing.Invoice do
     field :payment_type, :string
     field :store_node_id, :string
 
+    # The fields a full invoice carries beyond what a till needs to send. A
+    # synced invoice usually has none of them; nothing here requires them.
+    field :due_date, :date
+    field :reference_no, :string
+    field :notes, :string
+
     # A label sent by the desk (the cashier's name or local id). The cloud has
     # no local user accounts to resolve it against, so it is stored verbatim.
     field :created_by, :string
@@ -77,13 +83,19 @@ defmodule RealinvoiceCloud.Billing.Invoice do
       :store_node_id,
       :created_by,
       :client_id,
-      :node_id | @amount_fields
+      :node_id,
+      :due_date,
+      :reference_no,
+      :notes | @amount_fields
     ])
     |> cast_assoc(:lines, required: true)
     |> validate_required([:invoice_no, :date, :payment_type, :store_node_id | @amount_fields])
     |> validate_length(:invoice_no, max: 60)
     |> validate_length(:payment_type, max: 40)
     |> validate_length(:created_by, max: 120)
+    |> validate_length(:reference_no, max: 80)
+    |> validate_length(:notes, max: 2000)
+    |> validate_due_date()
     |> validate_amounts()
     |> validate_single_tax_regime()
     |> assoc_constraint(:customer)
@@ -91,6 +103,18 @@ defmodule RealinvoiceCloud.Billing.Invoice do
       message: "already exists for this billing desk"
     )
     |> unique_constraint([:node_id, :client_id])
+  end
+
+  # An invoice due before it was issued is a typo, not a term of business.
+  defp validate_due_date(changeset) do
+    date = get_field(changeset, :date)
+    due = get_field(changeset, :due_date)
+
+    if date && due && Date.compare(due, date) == :lt do
+      add_error(changeset, :due_date, "cannot be before the invoice date")
+    else
+      changeset
+    end
   end
 
   defp validate_amounts(changeset) do

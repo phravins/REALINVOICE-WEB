@@ -68,6 +68,13 @@ defmodule RealinvoiceCloudWeb.Router do
       live "/customers/:id/edit", CustomerLive.Form, :edit
 
       live "/items", ItemLive.Index, :index
+      live "/items/new", ItemLive.Form, :new
+      live "/items/:id/edit", ItemLive.Form, :edit
+
+      # The signed-in person's own page: it shows what they have done, so it
+      # needs a session like every other screen here.
+      live "/profile", ProfileLive, :show
+      live "/profile/edit", ProfileLive, :edit
 
       live "/nodes", NodeLive.Index, :index
 

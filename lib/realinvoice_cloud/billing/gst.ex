@@ -10,7 +10,9 @@ defmodule RealinvoiceCloud.Billing.Gst do
 
   The rules are the ones the desks apply:
 
-    * a line's taxable value is `qty × rate`, rounded to the paisa
+    * a line's taxable value is `qty × rate`, less any discount percentage,
+      rounded to the paisa — the discount comes off before tax, which is what
+      makes it a discount rather than a rebate
     * its tax is `line_total × tax_rate / 100`, rounded to the paisa, so the
       rounding happens per line rather than once at the end — the same order the
       desk uses, which is what keeps a cloud invoice and a desk invoice for the
@@ -44,12 +46,14 @@ defmodule RealinvoiceCloud.Billing.Gst do
 
     subtotal = sum(priced, & &1.line_total)
     tax_total = sum(priced, & &1.tax)
+    discount_total = sum(priced, & &1.discount_amount)
 
     {cgst, sgst, igst} = split(tax_total, place_of_supply)
 
     %{
       lines: priced,
       subtotal: subtotal,
+      discount_total: discount_total,
       cgst: cgst,
       sgst: sgst,
       igst: igst,
@@ -62,11 +66,17 @@ defmodule RealinvoiceCloud.Billing.Gst do
   Prices one line: its taxable value and the tax on it.
   """
   def price_line(line) do
-    qty = decimal(line[:qty] || line["qty"])
-    rate = decimal(line[:rate] || line["rate"])
-    tax_rate = decimal(line[:tax_rate] || line["tax_rate"])
+    qty = decimal(field(line, :qty))
+    rate = decimal(field(line, :rate))
+    tax_rate = decimal(field(line, :tax_rate))
+    discount = decimal(field(line, :discount))
 
-    line_total = qty |> Decimal.mult(rate) |> money()
+    gross = Decimal.mult(qty, rate)
+    discount_off = gross |> Decimal.mult(discount) |> Decimal.div(100)
+
+    # Rounded once, at the end, so a fractional discount on a fractional quantity
+    # does not lose a paisa to an intermediate rounding.
+    line_total = gross |> Decimal.sub(discount_off) |> money()
 
     tax =
       line_total
@@ -74,7 +84,24 @@ defmodule RealinvoiceCloud.Billing.Gst do
       |> Decimal.div(100)
       |> money()
 
-    %{qty: qty, rate: rate, tax_rate: tax_rate, line_total: line_total, tax: tax}
+    %{
+      qty: qty,
+      rate: rate,
+      tax_rate: tax_rate,
+      discount: discount,
+      line_total: line_total,
+      tax: tax,
+      discount_amount: Decimal.sub(money(gross), line_total)
+    }
+  end
+
+  # Lines arrive as atom-keyed maps from Elixir callers and string-keyed ones
+  # from forms; read whichever is present.
+  defp field(line, key) do
+    case Map.fetch(line, key) do
+      {:ok, value} when not is_nil(value) -> value
+      _ -> Map.get(line, Atom.to_string(key))
+    end
   end
 
   @doc """

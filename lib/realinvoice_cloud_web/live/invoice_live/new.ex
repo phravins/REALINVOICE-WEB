@@ -7,8 +7,11 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
   document it writes is filed under the cloud desk rather than pretending to
   come from a till. `RealinvoiceCloud.Billing` explains why that matters.
 
-  The totals are computed as you type by `RealinvoiceCloud.Billing.Gst` and
-  again on save, from the same lines, so what is stored is what was on screen.
+  Every figure on the page is worked out by `RealinvoiceCloud.Billing.Gst` as
+  you type, and again on save from the same lines, so what is stored is exactly
+  what was on screen: per-line discount before tax, per-line tax rounding,
+  CGST + SGST or IGST from the customer's place of supply, the total in words,
+  and a due date from the payment terms.
   """
   use RealinvoiceCloudWeb, :live_view
 
@@ -17,33 +20,74 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
   @payment_types ~w(Cash Card UPI Credit)
 
+  # {label, days}. "custom" means the user typed a due date themselves.
+  @terms [
+    {"Due on receipt", "0"},
+    {"Net 7", "7"},
+    {"Net 15", "15"},
+    {"Net 30", "30"},
+    {"Net 45", "45"},
+    {"Net 60", "60"},
+    {"Custom date", "custom"}
+  ]
+
+  @header_fields ~w(date customer_id payment_type terms due_date reference_no notes)
+
+  # Number fields in the line table: the browser's spin buttons take a third of
+  # a narrow input (clipping "18000.00" to "18000.0") and nobody steps a rate by
+  # 0.01, so they are hidden and the padding tightened.
+  @num_input "px-2 text-right tabular-nums [appearance:textfield] " <>
+               "[&::-webkit-inner-spin-button]:appearance-none " <>
+               "[&::-webkit-outer-spin-button]:appearance-none"
+
   @impl true
   def mount(_params, _session, socket) do
+    today = Date.to_iso8601(Date.utc_today())
+
     {:ok,
      socket
      |> assign(:page_title, "New invoice")
      |> assign(:payment_types, @payment_types)
+     |> assign(:terms, @terms)
+     |> assign(:num_input, @num_input)
      |> assign(:customers, Billing.list_customers())
      |> assign(:items, Billing.list_items())
      |> assign(:errors, [])
      |> assign(:form, %{
-       "date" => Date.to_iso8601(Date.utc_today()),
+       "date" => today,
        "customer_id" => "",
-       "payment_type" => "Cash"
+       "payment_type" => "Cash",
+       "terms" => "0",
+       "due_date" => today,
+       "reference_no" => "",
+       "notes" => ""
      })
      |> assign(:lines, [blank_line()])
      |> recalculate()}
   end
 
   defp blank_line do
-    %{key: System.unique_integer([:positive]), item_id: "", qty: "1", rate: "", tax_rate: ""}
+    %{
+      key: System.unique_integer([:positive]),
+      item_id: "",
+      qty: "1",
+      rate: "",
+      tax_rate: "",
+      discount: "0"
+    }
   end
 
   @impl true
   def handle_event("validate", params, socket) do
+    form =
+      params
+      |> Map.take(@header_fields)
+      |> then(&Map.merge(socket.assigns.form, &1))
+      |> apply_terms(socket.assigns.form)
+
     {:noreply,
      socket
-     |> assign(:form, Map.take(params, ~w(date customer_id payment_type)))
+     |> assign(:form, form)
      |> assign(:lines, merge_lines(socket.assigns.lines, params["lines"], socket.assigns.items))
      |> recalculate()}
   end
@@ -69,8 +113,11 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
       date: form["date"],
       customer_id: blank_to_nil(form["customer_id"]),
       payment_type: form["payment_type"],
+      due_date: form["due_date"],
+      reference_no: form["reference_no"],
+      notes: form["notes"],
       created_by: created_by(socket.assigns.current_scope),
-      lines: Enum.map(priced_lines(lines), &Map.take(&1, [:item_id, :qty, :rate, :tax_rate]))
+      lines: priced_lines(lines)
     }
 
     case Billing.create_manual_invoice(attrs) do
@@ -82,6 +129,35 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
       {:error, changeset} ->
         {:noreply, assign(socket, :errors, error_messages(changeset))}
+    end
+  end
+
+  # Terms drive the due date: change the terms or the invoice date and the due
+  # date follows. Type a due date yourself and the terms become "Custom date",
+  # so the two never quietly contradict each other.
+  defp apply_terms(form, previous) do
+    terms_changed? = form["terms"] != previous["terms"]
+    date_changed? = form["date"] != previous["date"]
+    due_changed? = form["due_date"] != previous["due_date"]
+
+    cond do
+      form["terms"] != "custom" and (terms_changed? or date_changed?) ->
+        Map.put(form, "due_date", due_from_terms(form["date"], form["terms"]) || form["due_date"])
+
+      due_changed? and form["due_date"] != due_from_terms(form["date"], form["terms"]) ->
+        Map.put(form, "terms", "custom")
+
+      true ->
+        form
+    end
+  end
+
+  defp due_from_terms(date, days) do
+    with {:ok, date} <- Date.from_iso8601(date || ""),
+         {days, ""} <- Integer.parse(days || "") do
+      date |> Date.add(days) |> Date.to_iso8601()
+    else
+      _ -> nil
     end
   end
 
@@ -102,22 +178,25 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
         params ->
           item_id = params["item_id"] || ""
 
+          base = %{
+            line
+            | qty: params["qty"] || line.qty,
+              discount: params["discount"] || line.discount
+          }
+
           if item_id != line.item_id do
             item = Enum.find(items, &(to_string(&1.id) == item_id))
 
             %{
-              line
+              base
               | item_id: item_id,
-                qty: params["qty"] || line.qty,
-                rate: (item && to_string(item.rate)) || "",
-                tax_rate: (item && to_string(item.tax_rate)) || ""
+                rate: (item && decimal_string(item.rate)) || "",
+                tax_rate: (item && percent_string(item.tax_rate)) || ""
             }
           else
             %{
-              line
-              | item_id: item_id,
-                qty: params["qty"] || line.qty,
-                rate: params["rate"] || line.rate,
+              base
+              | rate: params["rate"] || line.rate,
                 tax_rate: params["tax_rate"] || line.tax_rate
             }
           end
@@ -125,26 +204,30 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
     end)
   end
 
+  defp decimal_string(%Decimal{} = value), do: Decimal.to_string(value, :normal)
+
+  # "18", not "18.00": a percentage reads better without trailing zeros, and it
+  # fits the narrow column without clipping.
+  defp percent_string(%Decimal{} = value),
+    do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+
   # A row with no item chosen is a row the user has not filled in yet, not an
   # error to shout about — it simply does not count towards the totals.
   defp priced_lines(lines) do
     for line <- lines, line.item_id not in [nil, ""] do
-      %{
-        item_id: line.item_id,
-        qty: line.qty,
-        rate: line.rate,
-        tax_rate: line.tax_rate
-      }
+      Map.take(line, [:item_id, :qty, :rate, :tax_rate, :discount])
     end
   end
 
   defp recalculate(socket) do
     lines = priced_lines(socket.assigns.lines)
     customer = selected_customer(socket)
+    place = customer && customer.place_of_supply
 
     socket
     |> assign(:customer, customer)
-    |> assign(:totals, Gst.totals(lines, customer && customer.place_of_supply))
+    |> assign(:intra_state?, Gst.intra_state?(place))
+    |> assign(:totals, Gst.totals(lines, place))
     |> assign(:billable?, lines != [])
   end
 
@@ -161,6 +244,8 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
   defp blank_to_nil(""), do: nil
   defp blank_to_nil(value), do: value
 
+  # Turns a changeset into sentences a person can act on — including which line
+  # a line error belongs to, rather than "Lines are invalid".
   defp error_messages(changeset) do
     changeset
     |> Ecto.Changeset.traverse_errors(fn {message, opts} ->
@@ -169,13 +254,19 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
       end)
     end)
     |> Enum.flat_map(fn
+      {:lines, per_line} when is_list(per_line) ->
+        per_line
+        |> Enum.with_index(1)
+        |> Enum.flat_map(fn {errors, number} ->
+          Enum.flat_map(errors, fn {field, messages} ->
+            Enum.map(messages, &"Line #{number}: #{humanise(field)} #{&1}")
+          end)
+        end)
+
       {field, messages} when is_list(messages) ->
         Enum.map(messages, &"#{humanise(field)} #{&1}")
 
-      {field, nested} when is_map(nested) ->
-        [{field, nested}] |> Enum.map(fn {f, _} -> "#{humanise(f)} are invalid" end)
-
-      {field, nested} when is_list(nested) ->
+      {field, _nested} ->
         ["#{humanise(field)} are invalid"]
     end)
     |> Enum.uniq()
@@ -184,6 +275,9 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
   defp humanise(field) do
     field |> to_string() |> String.replace("_", " ") |> String.capitalize()
   end
+
+  defp line_total(%{item_id: id}) when id in [nil, ""], do: nil
+  defp line_total(line), do: Gst.price_line(line).line_total
 
   @impl true
   def render(assigns) do
@@ -209,8 +303,8 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
         title="No items to bill"
         message="An invoice needs something on it, and the catalogue is empty."
       >
-        Items arrive from your billing desks as they sync. Once one has, its
-        products can be billed here.
+        Add one under <.link navigate={~p"/items/new"} class="underline">Items → New item</.link>,
+        or wait for a billing desk to sync its catalogue.
       </.empty_state>
 
       <form
@@ -218,233 +312,331 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
         id="invoice-form"
         phx-change="validate"
         phx-submit="save"
-        class="max-w-4xl space-y-10"
+        class="grid gap-10 2xl:grid-cols-[minmax(0,1fr)_20rem]"
       >
-        <div :if={@errors != []} class="border-y border-destructive/40 bg-destructive/5 px-4 py-3">
-          <p class="text-sm font-medium text-destructive">This invoice was not saved</p>
-          <ul class="mt-1 list-disc pl-5 text-xs text-destructive">
-            <li :for={message <- @errors}>{message}</li>
-          </ul>
+        <div class="min-w-0 space-y-10">
+          <div :if={@errors != []} class="border-y border-destructive/40 bg-destructive/5 px-4 py-3">
+            <p class="text-sm font-medium text-destructive">This invoice was not saved</p>
+            <ul class="mt-1 list-disc pl-5 text-xs text-destructive">
+              <li :for={message <- @errors}>{message}</li>
+            </ul>
+          </div>
+
+          <section>
+            <.section_heading title="Invoice" />
+
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div class="space-y-1.5">
+                <.label for="invoice-customer">Customer</.label>
+                <.select_input
+                  id="invoice-customer"
+                  name="customer_id"
+                  value={@form["customer_id"]}
+                  prompt="Counter sale"
+                >
+                  <option
+                    :for={customer <- @customers}
+                    value={customer.id}
+                    selected={@form["customer_id"] == to_string(customer.id)}
+                  >
+                    {customer.name}
+                  </option>
+                </.select_input>
+              </div>
+
+              <div class="space-y-1.5">
+                <.label for="invoice-date">Invoice date</.label>
+                <.input id="invoice-date" type="date" name="date" value={@form["date"]} required />
+              </div>
+
+              <div class="space-y-1.5">
+                <.label for="invoice-payment">Payment type</.label>
+                <.select_input
+                  id="invoice-payment"
+                  name="payment_type"
+                  value={@form["payment_type"]}
+                >
+                  <option
+                    :for={type <- @payment_types}
+                    value={type}
+                    selected={@form["payment_type"] == type}
+                  >
+                    {type}
+                  </option>
+                </.select_input>
+              </div>
+
+              <div class="space-y-1.5">
+                <.label for="invoice-terms">Payment terms</.label>
+                <.select_input id="invoice-terms" name="terms" value={@form["terms"]}>
+                  <option
+                    :for={{label, value} <- @terms}
+                    value={value}
+                    selected={@form["terms"] == value}
+                  >
+                    {label}
+                  </option>
+                </.select_input>
+              </div>
+
+              <div class="space-y-1.5">
+                <.label for="invoice-due">Due date</.label>
+                <.input
+                  id="invoice-due"
+                  type="date"
+                  name="due_date"
+                  value={@form["due_date"]}
+                  min={@form["date"]}
+                />
+              </div>
+
+              <div class="space-y-1.5">
+                <.label for="invoice-reference">Reference / PO</.label>
+                <.input
+                  id="invoice-reference"
+                  type="text"
+                  name="reference_no"
+                  value={@form["reference_no"]}
+                  placeholder="PO-4471"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+
+            <p id="tax-regime" class="mt-3 text-xs text-tertiary-foreground">
+              <%= cond do %>
+                <% is_nil(@customer) -> %>
+                  A counter sale is billed where it stands, so CGST + SGST applies.
+                <% @intra_state? -> %>
+                  {@customer.name} is supplied in {@customer.place_of_supply || "the home state"}, so CGST + SGST applies.
+                <% true -> %>
+                  {@customer.name} is supplied in {@customer.place_of_supply}, outside the home state, so IGST applies.
+              <% end %>
+            </p>
+          </section>
+
+          <section>
+            <.section_heading
+              title="Line items"
+              description="Rate and tax come from the catalogue when you pick an item and stay editable. A discount comes off the line before tax."
+            />
+
+            <div class="overflow-x-auto">
+              <.table class="min-w-[46rem]">
+                <.table_header>
+                  <.table_row>
+                    <.table_head class="font-normal text-tertiary-foreground">Item</.table_head>
+                    <.table_head class="w-20 text-right font-normal text-tertiary-foreground">
+                      Qty
+                    </.table_head>
+                    <.table_head class="w-32 text-right font-normal text-tertiary-foreground">
+                      Rate
+                    </.table_head>
+                    <.table_head class="w-20 text-right font-normal text-tertiary-foreground">
+                      Disc %
+                    </.table_head>
+                    <.table_head class="w-24 text-right font-normal text-tertiary-foreground">
+                      Tax %
+                    </.table_head>
+                    <.table_head class="w-32 text-right font-normal text-tertiary-foreground">
+                      Line total
+                    </.table_head>
+                    <.table_head class="w-10"><span class="sr-only">Remove</span></.table_head>
+                  </.table_row>
+                </.table_header>
+                <.table_body>
+                  <.table_row
+                    :for={{line, index} <- Enum.with_index(@lines)}
+                    id={"line-#{line.key}"}
+                  >
+                    <.table_cell class="min-w-56">
+                      <.select_input
+                        id={"line-#{line.key}-item"}
+                        name={"lines[#{index}][item_id]"}
+                        value={line.item_id}
+                        prompt="Choose an item"
+                      >
+                        <option
+                          :for={item <- @items}
+                          value={item.id}
+                          selected={line.item_id == to_string(item.id)}
+                        >
+                          {item.description || item.item_code}
+                        </option>
+                      </.select_input>
+                    </.table_cell>
+                    <.table_cell>
+                      <.input
+                        id={"line-#{line.key}-qty"}
+                        type="number"
+                        name={"lines[#{index}][qty]"}
+                        value={line.qty}
+                        step="any"
+                        min="0"
+                        class={@num_input}
+                      />
+                    </.table_cell>
+                    <.table_cell>
+                      <.input
+                        id={"line-#{line.key}-rate"}
+                        type="number"
+                        name={"lines[#{index}][rate]"}
+                        value={line.rate}
+                        step="0.01"
+                        min="0"
+                        class={@num_input}
+                      />
+                    </.table_cell>
+                    <.table_cell>
+                      <.input
+                        id={"line-#{line.key}-discount"}
+                        type="number"
+                        name={"lines[#{index}][discount]"}
+                        value={line.discount}
+                        step="any"
+                        min="0"
+                        max="100"
+                        class={@num_input}
+                      />
+                    </.table_cell>
+                    <.table_cell>
+                      <.input
+                        id={"line-#{line.key}-tax"}
+                        type="number"
+                        name={"lines[#{index}][tax_rate]"}
+                        value={line.tax_rate}
+                        step="any"
+                        min="0"
+                        max="100"
+                        class={@num_input}
+                      />
+                    </.table_cell>
+                    <.table_cell class="text-right whitespace-nowrap">
+                      {money(line_total(line))}
+                    </.table_cell>
+                    <.table_cell>
+                      <.button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        phx-click="remove_line"
+                        phx-value-key={line.key}
+                        aria-label="Remove line"
+                      >
+                        <.icon name="hero-x-mark" class="size-4" />
+                      </.button>
+                    </.table_cell>
+                  </.table_row>
+                </.table_body>
+              </.table>
+            </div>
+
+            <.button
+              id="add-line"
+              type="button"
+              variant="ghost"
+              size="sm"
+              phx-click="add_line"
+              class="mt-3"
+            >
+              <.icon name="hero-plus" class="mr-1.5 size-4" /> Add line
+            </.button>
+          </section>
+
+          <section>
+            <.section_heading
+              title="Notes"
+              description="Printed on the invoice — terms, bank details, a thank-you."
+            />
+            <textarea
+              id="invoice-notes"
+              name="notes"
+              rows="3"
+              maxlength="2000"
+              placeholder="Payment by NEFT to …"
+              class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >{@form["notes"]}</textarea>
+          </section>
         </div>
 
-        <section>
-          <.section_heading title="Invoice" />
-
-          <div class="grid gap-4 sm:grid-cols-3">
-            <div class="space-y-1.5">
-              <.label for="invoice-date">Date</.label>
-              <.input id="invoice-date" type="date" name="date" value={@form["date"]} required />
-            </div>
-
-            <div class="space-y-1.5">
-              <.label for="invoice-customer">Customer</.label>
-              <.select_input
-                id="invoice-customer"
-                name="customer_id"
-                value={@form["customer_id"]}
-                prompt="Counter sale"
-              >
-                <option
-                  :for={customer <- @customers}
-                  value={customer.id}
-                  selected={@form["customer_id"] == to_string(customer.id)}
-                >
-                  {customer.name}
-                </option>
-              </.select_input>
-            </div>
-
-            <div class="space-y-1.5">
-              <.label for="invoice-payment">Payment type</.label>
-              <.select_input id="invoice-payment" name="payment_type" value={@form["payment_type"]}>
-                <option
-                  :for={type <- @payment_types}
-                  value={type}
-                  selected={@form["payment_type"] == type}
-                >
-                  {type}
-                </option>
-              </.select_input>
-            </div>
-          </div>
-
-          <p class="mt-3 text-xs text-tertiary-foreground">
-            <%= if @customer do %>
-              {@customer.name} is billed in {@customer.place_of_supply || "no recorded state"} — {if Gst.intra_state?(
-                                                                                                       @customer.place_of_supply
-                                                                                                     ),
-                                                                                                     do:
-                                                                                                       "CGST + SGST",
-                                                                                                     else:
-                                                                                                       "IGST"} applies.
-            <% else %>
-              A counter sale is billed where it stands, so CGST + SGST applies.
-            <% end %>
-          </p>
-        </section>
-
-        <section>
-          <.section_heading
-            title="Line items"
-            description="Rate and tax are filled in from the catalogue when you pick an item, and stay editable — a line records what was actually charged."
-          />
-
-          <div class="overflow-x-auto">
-            <.table>
-              <.table_header>
-                <.table_row>
-                  <.table_head class="font-normal text-tertiary-foreground">Item</.table_head>
-                  <.table_head class="w-24 text-right font-normal text-tertiary-foreground">
-                    Qty
-                  </.table_head>
-                  <.table_head class="w-32 text-right font-normal text-tertiary-foreground">
-                    Rate
-                  </.table_head>
-                  <.table_head class="w-28 text-right font-normal text-tertiary-foreground">
-                    Tax %
-                  </.table_head>
-                  <.table_head class="w-32 text-right font-normal text-tertiary-foreground">
-                    Line total
-                  </.table_head>
-                  <.table_head class="w-10"><span class="sr-only">Remove</span></.table_head>
-                </.table_row>
-              </.table_header>
-              <.table_body>
-                <.table_row :for={{line, index} <- Enum.with_index(@lines)} id={"line-#{line.key}"}>
-                  <.table_cell>
-                    <.select_input
-                      id={"line-#{line.key}-item"}
-                      name={"lines[#{index}][item_id]"}
-                      value={line.item_id}
-                      prompt="Choose an item"
-                    >
-                      <option
-                        :for={item <- @items}
-                        value={item.id}
-                        selected={line.item_id == to_string(item.id)}
-                      >
-                        {item.description || item.item_code}
-                      </option>
-                    </.select_input>
-                  </.table_cell>
-                  <.table_cell>
-                    <.input
-                      id={"line-#{line.key}-qty"}
-                      type="number"
-                      name={"lines[#{index}][qty]"}
-                      value={line.qty}
-                      step="0.001"
-                      min="0"
-                      class="text-right"
-                    />
-                  </.table_cell>
-                  <.table_cell>
-                    <.input
-                      id={"line-#{line.key}-rate"}
-                      type="number"
-                      name={"lines[#{index}][rate]"}
-                      value={line.rate}
-                      step="0.01"
-                      min="0"
-                      class="text-right"
-                    />
-                  </.table_cell>
-                  <.table_cell>
-                    <.input
-                      id={"line-#{line.key}-tax"}
-                      type="number"
-                      name={"lines[#{index}][tax_rate]"}
-                      value={line.tax_rate}
-                      step="0.01"
-                      min="0"
-                      max="100"
-                      class="text-right"
-                    />
-                  </.table_cell>
-                  <.table_cell class="text-right whitespace-nowrap">
-                    {money(line_total(line))}
-                  </.table_cell>
-                  <.table_cell>
-                    <.button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      phx-click="remove_line"
-                      phx-value-key={line.key}
-                      aria-label="Remove line"
-                    >
-                      <.icon name="hero-x-mark" class="size-4" />
-                    </.button>
-                  </.table_cell>
-                </.table_row>
-              </.table_body>
-            </.table>
-          </div>
-
-          <.button
-            id="add-line"
-            type="button"
-            variant="ghost"
-            size="sm"
-            phx-click="add_line"
-            class="mt-3"
-          >
-            <.icon name="hero-plus" class="mr-1.5 size-4" /> Add line
-          </.button>
-        </section>
-
-        <section>
+        <aside class="max-w-md 2xl:sticky 2xl:top-24 2xl:max-w-none 2xl:self-start">
           <.section_heading title="Summary" />
 
-          <dl class="ml-auto max-w-sm divide-y divide-border border-y border-border tabular-nums">
+          <dl
+            id="invoice-summary"
+            class="divide-y divide-border border-y border-border tabular-nums"
+          >
+            <div
+              :if={Decimal.gt?(@totals.discount_total, 0)}
+              class="flex items-baseline justify-between gap-6 py-3"
+            >
+              <dt class="text-sm text-muted-foreground">Discount</dt>
+              <dd id="discount-total" class="text-sm">−{money(@totals.discount_total)}</dd>
+            </div>
             <div class="flex items-baseline justify-between gap-6 py-3">
               <dt class="text-sm text-muted-foreground">Taxable value</dt>
-              <dd class="text-sm">{money(@totals.subtotal)}</dd>
+              <dd id="taxable-value" class="text-sm">{money(@totals.subtotal)}</dd>
             </div>
             <div
               :if={Decimal.gt?(@totals.cgst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">CGST</dt>
-              <dd class="text-sm">{money(@totals.cgst)}</dd>
+              <dd id="cgst" class="text-sm">{money(@totals.cgst)}</dd>
             </div>
             <div
               :if={Decimal.gt?(@totals.sgst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">SGST</dt>
-              <dd class="text-sm">{money(@totals.sgst)}</dd>
+              <dd id="sgst" class="text-sm">{money(@totals.sgst)}</dd>
             </div>
             <div
               :if={Decimal.gt?(@totals.igst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">IGST</dt>
-              <dd class="text-sm">{money(@totals.igst)}</dd>
+              <dd id="igst" class="text-sm">{money(@totals.igst)}</dd>
             </div>
             <div class="flex items-baseline justify-between gap-6 py-3">
               <dt class="text-sm font-medium">Grand total</dt>
               <dd id="grand-total" class="text-base font-semibold">{money(@totals.grand_total)}</dd>
             </div>
           </dl>
-        </section>
 
-        <div class="flex items-center gap-3">
-          <.button id="save-invoice" disabled={!@billable?} phx-disable-with="Saving…">
-            Raise invoice
-          </.button>
-          <.link navigate={~p"/invoices"}>
-            <.button type="button" variant="ghost">Cancel</.button>
-          </.link>
-          <p :if={!@billable?} class="text-xs text-tertiary-foreground">
-            Choose an item on at least one line.
+          <p id="amount-in-words" class="mt-3 text-xs leading-relaxed text-muted-foreground">
+            {amount_in_words(@totals.grand_total)}
           </p>
-        </div>
+
+          <p
+            :if={@form["due_date"] not in [nil, ""]}
+            id="due-summary"
+            class="mt-3 text-xs text-tertiary-foreground"
+          >
+            Due {due_label(@form["due_date"])}
+          </p>
+
+          <div class="mt-6 flex flex-col gap-2">
+            <.button id="save-invoice" disabled={!@billable?} phx-disable-with="Saving…">
+              Raise invoice
+            </.button>
+            <.link navigate={~p"/invoices"}>
+              <.button type="button" variant="ghost" class="w-full">Cancel</.button>
+            </.link>
+            <p :if={!@billable?} class="text-xs text-tertiary-foreground">
+              Choose an item on at least one line.
+            </p>
+          </div>
+        </aside>
       </form>
     </Layouts.app>
     """
   end
 
-  defp line_total(%{item_id: id}) when id in [nil, ""], do: nil
-  defp line_total(line), do: Gst.price_line(line).line_total
+  defp due_label(iso) do
+    case Date.from_iso8601(iso) do
+      {:ok, date} -> date(date)
+      _ -> iso
+    end
+  end
 end

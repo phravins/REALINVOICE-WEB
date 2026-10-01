@@ -22,6 +22,10 @@ defmodule RealinvoiceCloud.Billing.Customer do
     field :mobile, :string
     field :store_node_id, :string
 
+    # Who recorded this customer in the back office (an email, like
+    # invoices.created_by). Desk-synced customers have none.
+    field :created_by, :string
+
     # Identity of a synced row: the desk it came from, plus the id that desk
     # generated for it. Unique together — see the migration.
     belongs_to :node, RealinvoiceCloud.Nodes.Node
@@ -46,6 +50,7 @@ defmodule RealinvoiceCloud.Billing.Customer do
       :place_of_supply,
       :mobile,
       :store_node_id,
+      :created_by,
       :client_id,
       :node_id
     ])

@@ -69,6 +69,20 @@ the generated Phoenix guidance below:
   - **`Gst` computes only the office's own figures.** A desk's are never
     recomputed — that rule is unchanged and is the reason the module's doc says
     so twice. If you need a total for a synced invoice, read it.
+  - Items are creatable too (`Billing.create_item/1`, CLOUD desk forced;
+    `update_item/2` never changes the desk). Line discounts come off **before**
+    tax in `Gst.price_line/1`; anything that shows a per-line or per-unit price
+    must call it rather than doing its own arithmetic.
+- **Place of supply is chosen from `Billing.IndianStates`**, never typed, in any
+  form the back office owns: `Gst.intra_state?/1` compares names, so a typo would
+  silently charge IGST. The schema still accepts free text because desks send it.
+- **A person's banner is generated, not stored** (`RealinvoiceCloudWeb.Banner`,
+  from user id + `banner_seed`). Keep it numbers-only: it is inlined as raw SVG,
+  so no user-supplied text may ever go into it.
+- The avatar component is `<.user_avatar>` — SaladUI already defines `avatar/1`,
+  and a second import of the same name does not compile. Uploads go through
+  `RealinvoiceCloudWeb.Uploads`; production needs `:uploads_dir` on persistent
+  storage.
 - **Ingest lives in `RealinvoiceCloud.Sync`**, behind `POST /api/sync/ingest`.
   Its rules — idempotency by the desk's `client_id`, append-only invoices,
   upserted customers/items, one transaction per row so a bad row does not sink

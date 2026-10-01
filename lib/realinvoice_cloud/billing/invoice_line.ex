@@ -6,8 +6,9 @@ defmodule RealinvoiceCloud.Billing.InvoiceLine do
   because they are what was actually charged: repricing an item later must not
   retrospectively change an invoice that has already been issued.
 
-  `line_total` is the taxable value of the line (quantity × rate, before tax) —
-  see `RealinvoiceCloud.Billing.Invoice` for how the totals fit together.
+  `line_total` is the taxable value of the line — quantity × rate, less any
+  `discount` percentage, before tax. See `RealinvoiceCloud.Billing.Invoice` for
+  how the totals fit together.
   """
   use Ecto.Schema
 
@@ -20,6 +21,11 @@ defmodule RealinvoiceCloud.Billing.InvoiceLine do
     field :qty, :decimal
     field :rate, :decimal
     field :tax_rate, :decimal
+
+    # A percentage off this line, taken before tax. `line_total` is already net
+    # of it; the field is kept so the invoice can show what was given away.
+    field :discount, :decimal, default: Decimal.new("0.00")
+
     field :line_total, :decimal
     belongs_to :node, RealinvoiceCloud.Nodes.Node
     field :client_id, :string
@@ -35,11 +41,21 @@ defmodule RealinvoiceCloud.Billing.InvoiceLine do
   """
   def changeset(line, attrs) do
     line
-    |> cast(attrs, [:item_id, :qty, :rate, :tax_rate, :line_total, :client_id, :node_id])
+    |> cast(attrs, [
+      :item_id,
+      :qty,
+      :rate,
+      :tax_rate,
+      :discount,
+      :line_total,
+      :client_id,
+      :node_id
+    ])
     |> validate_required([:item_id, :qty, :rate, :tax_rate, :line_total])
     |> validate_number(:qty, greater_than: 0)
     |> validate_number(:rate, greater_than_or_equal_to: 0)
     |> validate_number(:tax_rate, greater_than_or_equal_to: 0, less_than_or_equal_to: 100)
+    |> validate_number(:discount, greater_than_or_equal_to: 0, less_than_or_equal_to: 100)
     |> validate_number(:line_total, greater_than_or_equal_to: 0)
     |> assoc_constraint(:item)
     |> unique_constraint([:node_id, :client_id])

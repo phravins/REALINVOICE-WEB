@@ -55,8 +55,14 @@ defmodule RealinvoiceCloudWeb.Layouts do
     ~H"""
     <.sidebar_provider>
       <.sidebar id="main-sidebar" collapsible="icon" class="border-sidebar-border">
-        <.sidebar_header class="px-3 py-4">
-          <.link navigate={~p"/"} class="flex items-center gap-2.5">
+        <%!-- Collapsed, the rail is 48px. SaladUI's sidebar group already
+        insets its contents by 8px, so the content area drops its own padding
+        and each 32px link sits exactly mid-rail; the header matches. --%>
+        <.sidebar_header class="px-3 py-4 group-data-[collapsible=icon]:px-2">
+          <.link
+            navigate={~p"/"}
+            class="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center"
+          >
             <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
               <.icon name="hero-receipt-percent" class="size-4" />
             </span>
@@ -67,7 +73,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
           </.link>
         </.sidebar_header>
 
-        <.sidebar_content class="px-2">
+        <.sidebar_content class="px-2 group-data-[collapsible=icon]:px-0">
           <.sidebar_group>
             <div
               data-sidebar="group-label"
@@ -176,7 +182,8 @@ defmodule RealinvoiceCloudWeb.Layouts do
         "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2",
         "data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium",
         "data-[active=true]:text-sidebar-accent-foreground",
-        "group-data-[collapsible=icon]:!size-9 group-data-[collapsible=icon]:!p-2"
+        "group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-0",
+        "group-data-[collapsible=icon]:justify-center"
       ]}
     >
       <span class={[
@@ -220,20 +227,21 @@ defmodule RealinvoiceCloudWeb.Layouts do
           class="flex size-9 items-center justify-center rounded-md transition-colors hover:bg-accent"
           aria-label="Account menu"
         >
-          <span class="flex size-7 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
-            {initials(@current_scope.user.email)}
-          </span>
+          <.user_avatar user={@current_scope.user} size="sm" />
         </.dropdown_menu_trigger>
 
         <.dropdown_menu_content align="end" class="w-60">
           <.dropdown_menu_label class="font-normal">
-            <span class="block truncate text-sm font-medium">{@current_scope.user.email}</span>
-            <span class="block text-xs capitalize text-muted-foreground">
-              {@current_scope.user.role}
+            <span class="block truncate text-sm font-medium">
+              {RealinvoiceCloud.Accounts.display_name(@current_scope.user)}
+            </span>
+            <span class="block truncate text-xs text-muted-foreground">
+              {@current_scope.user.email}
             </span>
           </.dropdown_menu_label>
           <.dropdown_menu_separator />
-          <.menu_link navigate={~p"/settings"} icon="hero-user-circle">Account</.menu_link>
+          <.menu_link navigate={~p"/profile"} icon="hero-user-circle">Profile</.menu_link>
+          <.menu_link navigate={~p"/settings"} icon="hero-cog-6-tooth">Settings</.menu_link>
           <.menu_link navigate={~p"/users/settings"} icon="hero-key">
             Email &amp; password
           </.menu_link>
@@ -265,7 +273,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
   attr :rest, :global, include: ~w(navigate patch href method)
   slot :inner_block, required: true
 
-  defp menu_link(assigns) do
+  def menu_link(assigns) do
     ~H"""
     <.link
       data-part="item"
@@ -282,13 +290,6 @@ defmodule RealinvoiceCloudWeb.Layouts do
       {render_slot(@inner_block)}
     </.link>
     """
-  end
-
-  defp initials(email) do
-    email
-    |> String.split(~r/[@._-]/, trim: true)
-    |> Enum.take(2)
-    |> Enum.map_join(&String.upcase(String.first(&1) || ""))
   end
 
   @doc """

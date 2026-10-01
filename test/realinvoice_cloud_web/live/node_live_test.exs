@@ -152,7 +152,7 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
       conn = log_in_user(conn, staff_user_fixture(%{role: "owner"}))
       node_fixture(%{name: "POS-01"})
 
-      {:ok, _lv, html} = live(conn, ~p"/settings")
+      {:ok, _lv, html} = live(conn, ~p"/settings?tab=desks")
 
       assert html =~ "Manage nodes"
       assert html =~ ~s(href="/nodes")
@@ -162,7 +162,7 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
     test "tells a staff user it is not theirs to do", %{conn: conn} do
       conn = log_in_user(conn, staff_user_fixture(%{role: "staff"}))
 
-      {:ok, _lv, html} = live(conn, ~p"/settings")
+      {:ok, _lv, html} = live(conn, ~p"/settings?tab=desks")
 
       assert html =~ "Only an owner can register or revoke"
       refute html =~ "Manage nodes"
