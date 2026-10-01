@@ -90,6 +90,61 @@ defmodule RealinvoiceCloud.Accounts do
     |> Repo.insert()
   end
 
+  ## Profile
+
+  @doc """
+  A changeset for the profile form.
+  """
+  def change_user_profile(%User{} = user, attrs \\ %{}) do
+    User.profile_changeset(user, attrs)
+  end
+
+  @doc """
+  Updates the parts of a profile a person edits themselves.
+  """
+  def update_user_profile(%User{} = user, attrs) do
+    user
+    |> User.profile_changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc """
+  Points a profile at a newly uploaded photo, or clears it with `nil`.
+
+  The path is what the browser requests (`/uploads/avatars/…`); the file itself
+  is written by the upload handler before this is called.
+  """
+  def update_user_avatar(%User{} = user, path) when is_binary(path) or is_nil(path) do
+    user
+    |> Ecto.Changeset.change(avatar_path: path)
+    |> Repo.update()
+  end
+
+  @doc """
+  Gives a person a new generated banner. The banner is never stored — it is
+  drawn from (user id, seed) each time — so bumping the seed is the whole job.
+  """
+  def shuffle_banner(%User{} = user) do
+    user
+    |> Ecto.Changeset.change(banner_seed: (user.banner_seed || 0) + 1)
+    |> Repo.update()
+  end
+
+  @doc """
+  The name a person goes by: their profile name, or the part of their email
+  before the @ when they have not set one.
+  """
+  def display_name(%User{name: name}) when is_binary(name) and name != "", do: name
+
+  def display_name(%User{email: email}) do
+    email
+    |> String.split("@")
+    |> hd()
+    |> String.replace(~r/[._-]+/, " ")
+    |> String.split()
+    |> Enum.map_join(" ", &String.capitalize/1)
+  end
+
   ## Settings
 
   @doc """

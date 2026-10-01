@@ -15,6 +15,8 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   use Gettext, backend: RealinvoiceCloudWeb.Gettext
 
   alias Phoenix.LiveView.JS
+  alias RealinvoiceCloud.Accounts
+  alias RealinvoiceCloudWeb.Banner
 
   @doc """
   Renders flash notices.
@@ -109,6 +111,64 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       {render_slot(@inner_block)}
     </select>
     """
+  end
+
+  @doc """
+  A person's avatar: their uploaded photo, or their initials on the colour of
+  their generated banner, so the two read as a set.
+
+  The background colour is generated per person (see
+  `RealinvoiceCloudWeb.Banner.accent/1`), which is why it is an inline style
+  rather than a design token.
+  """
+  attr :user, :map, required: true
+  attr :size, :string, values: ~w(sm md lg xl), default: "md"
+  attr :class, :any, default: nil
+  attr :rest, :global
+
+  def user_avatar(assigns) do
+    assigns =
+      assigns
+      |> assign(:initials, avatar_initials(assigns.user))
+      |> assign(:accent, Banner.accent(assigns.user))
+
+    ~H"""
+    <span
+      class={[
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full",
+        avatar_size(@size),
+        @class
+      ]}
+      {@rest}
+    >
+      <img
+        :if={@user.avatar_path}
+        src={@user.avatar_path}
+        alt=""
+        class="size-full object-cover"
+      />
+      <span
+        :if={!@user.avatar_path}
+        class="flex size-full items-center justify-center font-semibold tracking-wide text-white"
+        style={"background-color: #{@accent}"}
+      >
+        {@initials}
+      </span>
+    </span>
+    """
+  end
+
+  defp avatar_size("sm"), do: "size-7 text-2xs"
+  defp avatar_size("md"), do: "size-10 text-xs"
+  defp avatar_size("lg"), do: "size-16 text-base"
+  defp avatar_size("xl"), do: "size-28 text-xl sm:size-36 sm:text-2xl"
+
+  defp avatar_initials(user) do
+    user
+    |> Accounts.display_name()
+    |> String.split()
+    |> Enum.take(2)
+    |> Enum.map_join(&String.upcase(String.first(&1)))
   end
 
   @doc """

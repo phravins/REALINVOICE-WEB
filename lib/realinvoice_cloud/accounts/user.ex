@@ -15,7 +15,44 @@ defmodule RealinvoiceCloud.Accounts.User do
     field :authenticated_at, :utc_datetime, virtual: true
     field :role, :string, default: "staff"
 
+    # What the profile page shows. All optional — an account with none of it
+    # still gets a generated banner and initials.
+    field :name, :string
+    field :job_title, :string
+    field :phone, :string
+    field :avatar_path, :string
+    field :banner_seed, :integer, default: 0
+
     timestamps(type: :utc_datetime)
+  end
+
+  @doc """
+  A changeset for the parts of a profile a person edits themselves.
+
+  Email, password and role are deliberately not here: each has its own flow
+  with its own checks (confirmation, sudo mode, owner-only).
+  """
+  def profile_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:name, :job_title, :phone])
+    |> update_change(:name, &trim/1)
+    |> update_change(:job_title, &trim/1)
+    |> update_change(:phone, &trim/1)
+    |> validate_length(:name, max: 80)
+    |> validate_length(:job_title, max: 80)
+    |> validate_length(:phone, max: 20)
+    |> validate_format(:phone, ~r/^[0-9+()\-\s]*$/,
+      message: "may only contain digits, spaces, +, - and brackets"
+    )
+  end
+
+  defp trim(nil), do: nil
+
+  defp trim(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
   end
 
   @doc """

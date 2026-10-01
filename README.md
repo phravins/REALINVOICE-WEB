@@ -90,8 +90,9 @@ to a user.
 ### Documents the office raises itself
 
 Most rows here belong to a billing desk. The office can also raise its own
-invoices (**Invoices → New invoice**) and keep its own customer records
-(**Customers → New customer**), for a sale that did not go through a till.
+invoices (**Invoices → New invoice**), keep its own customer records
+(**Customers → New customer**) and its own catalogue (**Items → New item**), for
+a sale that did not go through a till.
 
 Those are not desk rows and are never mixed up with them, because they carry
 their own desk id — `CLOUD`:
@@ -107,9 +108,32 @@ their own desk id — `CLOUD`:
     outside it, a counter sale billed where it stands. A *desk's* figures are
     still never recomputed.
 
-A customer that came up from a till can be corrected here too, but that desk
-owns the record: the next sync of it wins, and the form says so before you type.
-Nothing in the back office deletes a billing record.
+A customer or item that came up from a till can be corrected here too, but that
+desk owns the record: the next sync of it wins, and the form says so before you
+type. Nothing in the back office deletes a billing record.
+
+### How the forms keep the arithmetic right
+
+Every figure on the invoice form comes from `Billing.Gst` as you type, and the
+same function prices the lines again on save — so what is stored is exactly what
+was on screen.
+
+  * **Discount before tax.** A line's taxable value is `qty × rate` less its
+    discount %, rounded once to the paisa; tax is then worked out on that.
+  * **Tax rounded per line**, as the desks do, and CGST + SGST split so the two
+    halves always add back to the tax exactly.
+  * **The regime comes from a list, not a typo.** Place of supply is picked from
+    India's states and union territories (`Billing.IndianStates`, by GST state
+    code). Typing a GSTIN fills it in from the GSTIN's first two digits, and the
+    form says when the two differ rather than overwriting a deliberate choice.
+  * **Due date from terms.** Due on receipt / Net 7–60 set the due date and follow
+    the invoice date; typing a date yourself switches the terms to "Custom".
+    An invoice cannot fall due before it was issued.
+  * **Amount in words**, the Indian way (thousand / lakh / crore, then paise),
+    from `RealinvoiceCloudWeb.Format.amount_in_words/1`.
+  * Items are priced from the GST slabs (0, 0.25, 3, 5, 12, 18, 28 %), and both the
+    item form and the Items list show the price a customer pays, worked out by the
+    same per-line rule an invoice uses.
 
 ### Credit notes
 
@@ -248,6 +272,10 @@ Content-Type: application/json
     logged, since it means a misconfiguration).
   * Money and quantities are strings, to survive the trip without a float
     rounding them.
+  * Optional, and ignored if absent: an invoice may carry `due_date`,
+    `reference_no` and `notes`, and a line may carry `discount` (a percentage —
+    its `line_total` is still the desk's, net of it). A desk that sends none of
+    these sends exactly what it always did.
 
 ### Response
 
@@ -404,6 +432,27 @@ trying to recover. Throttling *requests* for those links is a separate job.
 Signed-in users can change their own email and password at `/users/settings`.
 Forgotten passwords are handled by the "email me a link" option on the login
 page, which signs you in so you can set a new one.
+
+## Profile and settings
+
+**Profile** (`/profile`, also from the account menu) shows a banner generated for
+each person, their photo, name and title, what they have raised in the back
+office (net of credit notes), their recent activity and quick actions.
+
+  * **The banner is never stored.** `RealinvoiceCloudWeb.Banner` draws an SVG
+    mountain landscape from the user's id and a seed, so it is the same on every
+    device; "Shuffle banner" bumps the seed. It is built from numbers only — no
+    user text — which is why it is safe to inline.
+  * **Photos** upload straight from the page (JPG, PNG or WebP, up to 2 MB) and
+    replace the initials avatar everywhere, the top bar included. They are written
+    under `RealinvoiceCloudWeb.Uploads.uploads_dir/0` — `priv/static/uploads` by
+    default, which suits development and a single server. **A deployment that
+    replaces its release on each deploy must point `:uploads_dir` at persistent
+    storage**, or photos vanish on the next deploy.
+
+**Settings** (`/settings?tab=…`) is split into Profile, Account & security,
+Appearance (light / dark / system), Billing desks and About; each tab has its own
+URL so it can be linked to.
 
 ## Design
 

@@ -1,13 +1,15 @@
 defmodule RealinvoiceCloudWeb.ItemLive.Index do
   @moduledoc """
-  The catalogue each billing desk bills against.
+  The catalogue: what the desks have synced up, plus the office's own items.
 
-  Read-only for the same reason as the customer book: the desk owns its
-  catalogue until it is decided otherwise.
+  A row opens the item for correction; "New item" adds one to the office's
+  catalogue under the cloud desk. Each row also shows the price a customer
+  actually pays — rate plus GST — because that is the number people ask about.
   """
   use RealinvoiceCloudWeb, :live_view
 
   alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Billing.Gst
 
   @filter_keys ~w(q node)
 
@@ -57,6 +59,14 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
       title="Items"
       subtitle="The catalogue your billing desks bill against"
     >
+      <:actions>
+        <.link navigate={~p"/items/new"}>
+          <.button size="sm">
+            <.icon name="hero-plus" class="mr-1.5 size-4" /> New item
+          </.button>
+        </.link>
+      </:actions>
+
       <div class="space-y-6">
         <form
           id="item-filters"
@@ -105,17 +115,32 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
                   Rate
                 </.table_head>
                 <.table_head class="text-right font-normal text-tertiary-foreground">Tax</.table_head>
+                <.table_head class="text-right font-normal text-tertiary-foreground">
+                  Incl. GST
+                </.table_head>
                 <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
               </.table_row>
             </.table_header>
             <.table_body>
-              <.table_row :for={item <- @items}>
-                <.table_cell class="font-medium whitespace-nowrap">{item.item_code}</.table_cell>
+              <.table_row
+                :for={item <- @items}
+                id={"item-#{item.id}"}
+                class="cursor-pointer"
+                phx-click={JS.navigate(~p"/items/#{item}/edit")}
+              >
+                <.table_cell class="font-medium whitespace-nowrap">
+                  <.link navigate={~p"/items/#{item}/edit"} class="hover:underline">
+                    {item.item_code}
+                  </.link>
+                </.table_cell>
                 <.table_cell>{item.description || "—"}</.table_cell>
                 <.table_cell>{item.uom || "—"}</.table_cell>
                 <.table_cell class="text-right whitespace-nowrap">{money(item.rate)}</.table_cell>
                 <.table_cell class="text-right whitespace-nowrap">
                   {percent(item.tax_rate)}
+                </.table_cell>
+                <.table_cell class="text-right whitespace-nowrap text-muted-foreground">
+                  {money(price_with_tax(item))}
                 </.table_cell>
                 <.table_cell>
                   <.badge variant="secondary">{item.store_node_id}</.badge>
@@ -134,9 +159,18 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
               do: "No item matches this search.",
               else: "Your catalogue will appear here once your billing desks start syncing."
           }
-        />
+        >
+          You can also add one yourself with <strong>New item</strong>.
+        </.empty_state>
       </div>
     </Layouts.app>
     """
+  end
+
+  # One unit at the catalogue rate, with GST, priced exactly as an invoice line
+  # would be — so this column and the invoice form can never disagree.
+  defp price_with_tax(item) do
+    priced = Gst.price_line(%{qty: 1, rate: item.rate, tax_rate: item.tax_rate})
+    Decimal.add(priced.line_total, priced.tax)
   end
 end

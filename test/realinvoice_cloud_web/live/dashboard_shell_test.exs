@@ -90,7 +90,7 @@ defmodule RealinvoiceCloudWeb.DashboardShellTest do
     test "shows the signed-in account's email and role", %{conn: conn} do
       user = staff_user_fixture(%{email: "owner@example.com", role: "owner"})
 
-      {:ok, _lv, html} = live(log_in_user(conn, user), ~p"/settings")
+      {:ok, _lv, html} = live(log_in_user(conn, user), ~p"/settings?tab=account")
 
       assert html =~ "Account"
       assert html =~ "owner@example.com"
@@ -101,7 +101,7 @@ defmodule RealinvoiceCloudWeb.DashboardShellTest do
     test "shows the staff role for a staff account", %{conn: conn} do
       user = staff_user_fixture(%{email: "staff@example.com"})
 
-      {:ok, _lv, html} = live(log_in_user(conn, user), ~p"/settings")
+      {:ok, _lv, html} = live(log_in_user(conn, user), ~p"/settings?tab=account")
 
       assert user.role == "staff"
       assert html =~ "back-office staff"

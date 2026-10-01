@@ -170,11 +170,12 @@ defmodule RealinvoiceCloudWeb.CatalogueLiveTest do
       assert html =~ "No matching items"
     end
 
-    test "offers no way to create or edit an item", %{conn: conn} do
-      {:ok, _lv, html} = live(conn, ~p"/items")
+    test "offers a way to add an item, but never to delete one", %{conn: conn} do
+      {:ok, lv, html} = live(conn, ~p"/items")
 
-      refute html =~ "New item"
-      refute html =~ "Edit"
+      # The office keeps its own catalogue (see ItemFormLiveTest), but nothing
+      # here removes an item — invoices already raised point at it.
+      assert has_element?(lv, ~s{a[href="/items/new"]})
       refute html =~ "Delete"
     end
   end

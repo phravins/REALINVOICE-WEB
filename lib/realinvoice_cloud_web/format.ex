@@ -73,6 +73,102 @@ defmodule RealinvoiceCloudWeb.Format do
   def datetime(nil), do: "—"
   def datetime(%DateTime{} = at), do: Calendar.strftime(at, "%d %b %Y, %H:%M UTC")
 
+  @doc """
+  How long ago something happened, the way a feed says it: "just now",
+  "5 min ago", "3 h ago", "2 days ago", then the date once it is more than a
+  week old.
+  """
+  def ago(at, now \\ DateTime.utc_now())
+
+  def ago(nil, _now), do: "—"
+
+  def ago(%DateTime{} = at, now) do
+    seconds = max(DateTime.diff(now, at), 0)
+
+    cond do
+      seconds < 60 -> "just now"
+      seconds < 3600 -> "#{div(seconds, 60)} min ago"
+      seconds < 86_400 -> "#{div(seconds, 3600)} h ago"
+      seconds < 2 * 86_400 -> "yesterday"
+      seconds < 7 * 86_400 -> "#{div(seconds, 86_400)} days ago"
+      true -> date(DateTime.to_date(at))
+    end
+  end
+
+  @doc """
+  Spells an amount out the way an Indian invoice does: thousands, lakhs and
+  crores, rupees and then paise.
+
+      iex> amount_in_words(Decimal.new("24308.00"))
+      "Rupees Twenty-Four Thousand Three Hundred Eight Only"
+
+      iex> amount_in_words(Decimal.new("150000.50"))
+      "Rupees One Lakh Fifty Thousand and Fifty Paise Only"
+
+  Rounded to the paisa first, so the words always agree with `money/1`.
+  """
+  def amount_in_words(nil), do: nil
+
+  def amount_in_words(%Decimal{} = amount) do
+    negative? = Decimal.negative?(amount)
+
+    [rupees, paise] =
+      amount
+      |> Decimal.abs()
+      |> Decimal.round(2)
+      |> Decimal.to_string(:normal)
+      |> String.split(".")
+
+    rupees = String.to_integer(rupees)
+    paise = String.to_integer(paise)
+
+    body =
+      case {rupees, paise} do
+        {0, 0} -> "Rupees Zero"
+        {0, paise} -> "#{spell(paise)} Paise"
+        {rupees, 0} -> "Rupees #{spell(rupees)}"
+        {rupees, paise} -> "Rupees #{spell(rupees)} and #{spell(paise)} Paise"
+      end
+
+    if negative?, do: "Minus #{body} Only", else: "#{body} Only"
+  end
+
+  def amount_in_words(amount) when is_integer(amount),
+    do: amount |> Decimal.new() |> amount_in_words()
+
+  @ones ~w(Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen
+           Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen)
+  @tens ~w(_ _ Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety)
+
+  # Crore, lakh, thousand, hundred — and a crore count above 99 is itself spelt
+  # the same way, so ₹1,234 crore reads "One Thousand Two Hundred Thirty-Four
+  # Crore" rather than running out of words.
+  defp spell(0), do: "Zero"
+
+  defp spell(n) do
+    [
+      {div(n, 10_000_000), "Crore", &spell/1},
+      {rem(div(n, 100_000), 100), "Lakh", &below_hundred/1},
+      {rem(div(n, 1000), 100), "Thousand", &below_hundred/1},
+      {rem(div(n, 100), 10), "Hundred", &below_hundred/1},
+      {rem(n, 100), nil, &below_hundred/1}
+    ]
+    |> Enum.reject(fn {count, _unit, _speller} -> count == 0 end)
+    |> Enum.map_join(" ", fn
+      {count, nil, speller} -> speller.(count)
+      {count, unit, speller} -> "#{speller.(count)} #{unit}"
+    end)
+  end
+
+  defp below_hundred(n) when n < 20, do: Enum.at(@ones, n)
+
+  defp below_hundred(n) do
+    case {div(n, 10), rem(n, 10)} do
+      {tens, 0} -> Enum.at(@tens, tens)
+      {tens, ones} -> "#{Enum.at(@tens, tens)}-#{Enum.at(@ones, ones)}"
+    end
+  end
+
   # The last three digits form one group; everything above them is grouped in
   # pairs (the lakh/crore convention).
   defp group_indian(digits) do

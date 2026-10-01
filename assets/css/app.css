@@ -131,6 +131,13 @@
     /* flat, lightly rounded — not pill-shaped */
     --radius: 0.375rem;
 
+    /* Theme-preview swatches on Settings → Appearance. Each must show its own
+       theme whatever theme is active, so these are deliberately not redefined
+       under .dark below. */
+    --swatch-light: #fdfcfa;
+    --swatch-dark: #141414;
+    --swatch-ink: #999999;
+
     --chart-1: #c1571f;
     --chart-2: #3b6fa8;
     --chart-3: #6b8f71;
@@ -239,6 +246,9 @@
   --color-tertiary-foreground: var(--tertiary-foreground);
   --color-faint-foreground: var(--faint-foreground);
   --color-disabled-foreground: var(--disabled-foreground);
+  --color-swatch-light: var(--swatch-light);
+  --color-swatch-dark: var(--swatch-dark);
+  --color-swatch-ink: var(--swatch-ink);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);

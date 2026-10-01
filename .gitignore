@@ -35,3 +35,6 @@ realinvoice_cloud-*.tar
 npm-debug.log
 /assets/node_modules/
 
+
+# Files people upload (avatars). Never part of the source tree.
+/priv/static/uploads/

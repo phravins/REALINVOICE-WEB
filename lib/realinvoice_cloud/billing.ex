@@ -70,6 +70,8 @@ defmodule RealinvoiceCloud.Billing do
   def owned_by_desk?(%Customer{}), do: true
   def owned_by_desk?(%Invoice{store_node_id: @cloud_desk}), do: false
   def owned_by_desk?(%Invoice{}), do: true
+  def owned_by_desk?(%Item{store_node_id: @cloud_desk}), do: false
+  def owned_by_desk?(%Item{}), do: true
 
   @doc """
   Subscribes the calling process to invoice activity.
@@ -246,6 +248,7 @@ defmodule RealinvoiceCloud.Billing do
           qty: priced.qty,
           rate: priced.rate,
           tax_rate: priced.tax_rate,
+          discount: priced.discount,
           line_total: priced.line_total
         }
       end)
@@ -256,6 +259,9 @@ defmodule RealinvoiceCloud.Billing do
         customer_id: customer && customer.id,
         payment_type: Map.get(attrs, "payment_type"),
         created_by: Map.get(attrs, "created_by"),
+        due_date: blank_to_nil(Map.get(attrs, "due_date")),
+        reference_no: blank_to_nil(Map.get(attrs, "reference_no")),
+        notes: blank_to_nil(Map.get(attrs, "notes")),
         store_node_id: @cloud_desk,
         subtotal: totals.subtotal,
         cgst: totals.cgst,
@@ -323,6 +329,15 @@ defmodule RealinvoiceCloud.Billing do
 
     prefix <> String.pad_leading(to_string(next), 4, "0")
   end
+
+  defp blank_to_nil(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp blank_to_nil(value), do: value
 
   defp fetch_customer(nil), do: nil
   defp fetch_customer(""), do: nil
@@ -498,11 +513,12 @@ defmodule RealinvoiceCloud.Billing do
   The desk id is not the caller's to choose: a record typed here belongs to the
   office, and saying so is what keeps it distinguishable from a desk's own.
   """
-  def create_customer(attrs) do
+  def create_customer(attrs, created_by \\ nil) do
     attrs =
       attrs
       |> Map.new(fn {key, value} -> {to_string(key), value} end)
       |> Map.put("store_node_id", @cloud_desk)
+      |> Map.put("created_by", created_by)
 
     %Customer{}
     |> Customer.changeset(attrs)
@@ -520,7 +536,7 @@ defmodule RealinvoiceCloud.Billing do
     attrs =
       attrs
       |> Map.new(fn {key, value} -> {to_string(key), value} end)
-      |> Map.delete("store_node_id")
+      |> Map.drop(["store_node_id", "created_by"])
 
     customer
     |> Customer.changeset(attrs)
@@ -556,6 +572,113 @@ defmodule RealinvoiceCloud.Billing do
       _other, query ->
         query
     end)
+  end
+
+  @doc """
+  One catalogue item.
+  """
+  def get_item!(id), do: Repo.get!(Item, id)
+
+  @doc """
+  A changeset for the item form.
+  """
+  def change_item(item \\ %Item{}, attrs \\ %{}), do: Item.changeset(item, attrs)
+
+  @doc """
+  Adds an item to the office's own catalogue, under the cloud desk.
+
+  The desk id is not the caller's to choose, for the same reason as
+  `create_customer/2`: an item typed here belongs to the office. Item codes are
+  unique per desk, so the office's codes can never collide with a till's.
+  """
+  def create_item(attrs) do
+    attrs =
+      attrs
+      |> Map.new(fn {key, value} -> {to_string(key), value} end)
+      |> Map.put("store_node_id", @cloud_desk)
+
+    %Item{}
+    |> Item.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Corrects an item. A desk-owned item can be corrected too, but the desk wins on
+  its next sync of it (`owned_by_desk?/1`). The desk id never changes, and a
+  line already invoiced keeps the rate it was charged at — lines copy the rate.
+  """
+  def update_item(%Item{} = item, attrs) do
+    attrs =
+      attrs
+      |> Map.new(fn {key, value} -> {to_string(key), value} end)
+      |> Map.delete("store_node_id")
+
+    item
+    |> Item.changeset(attrs)
+    |> Repo.update()
+  end
+
+  ## A person's own work, for their profile
+
+  @doc """
+  What one person has done in the back office, by the email recorded on what
+  they created. Billed figures are net of credit notes raised against those
+  invoices — the same rule as every other revenue figure here.
+  """
+  def profile_stats(email, today \\ Date.utc_today()) when is_binary(email) do
+    month_start = Date.beginning_of_month(today)
+
+    mine =
+      Invoice
+      |> where([i], i.created_by == ^email)
+      |> with_credit_totals()
+      |> Repo.all()
+
+    this_month =
+      Enum.filter(mine, fn invoice ->
+        Date.compare(invoice.date, month_start) != :lt and
+          Date.compare(invoice.date, today) != :gt
+      end)
+
+    %{
+      invoice_count: length(mine),
+      billed_all_time: sum_net(mine),
+      billed_this_month: sum_net(this_month),
+      invoices_this_month: length(this_month),
+      customer_count: Repo.aggregate(where(Customer, [c], c.created_by == ^email), :count)
+    }
+  end
+
+  defp sum_net(invoices) do
+    Enum.reduce(invoices, Decimal.new("0.00"), &Decimal.add(&2, net_total(&1)))
+  end
+
+  @doc """
+  The newest invoices and customers this person created, merged and newest
+  first. Each entry is `{:invoice, invoice}` or `{:customer, customer}`.
+  """
+  def recent_activity(email, limit \\ 8) when is_binary(email) do
+    invoices =
+      Invoice
+      |> where([i], i.created_by == ^email)
+      |> with_credit_totals()
+      |> order_by([i], desc: i.inserted_at, desc: i.id)
+      |> limit(^limit)
+      |> preload(:customer)
+      |> Repo.all()
+      |> Enum.map(&{:invoice, &1})
+
+    customers =
+      Customer
+      |> where([c], c.created_by == ^email)
+      |> order_by([c], desc: c.inserted_at, desc: c.id)
+      |> limit(^limit)
+      |> Repo.all()
+      |> Enum.map(&{:customer, &1})
+
+    (invoices ++ customers)
+    |> Enum.sort_by(fn {_kind, record} -> record.inserted_at end, {:desc, DateTime})
+    |> Enum.take(limit)
   end
 
   ## Lookup and upsert by the desk's client id

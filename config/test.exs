@@ -43,3 +43,8 @@ config :phoenix_live_view,
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,
   sort_verified_routes_query_params: true
+
+# Uploaded files go to a throwaway directory rather than priv/static.
+config :realinvoice_cloud,
+       :uploads_dir,
+       Path.join(System.tmp_dir!(), "realinvoice_cloud_test_uploads")

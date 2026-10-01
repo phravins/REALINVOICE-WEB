@@ -112,6 +112,75 @@ defmodule RealinvoiceCloud.Billing.GstTest do
     end
   end
 
+  describe "discounts" do
+    test "come off the taxable value before tax" do
+      priced = Gst.price_line(%{qty: "2", rate: "1000.00", tax_rate: "18", discount: "10"})
+
+      # 2000 less 10% is 1800; tax is 18% of 1800, not of 2000.
+      assert Decimal.equal?(priced.line_total, Decimal.new("1800.00"))
+      assert Decimal.equal?(priced.tax, Decimal.new("324.00"))
+      assert Decimal.equal?(priced.discount_amount, Decimal.new("200.00"))
+    end
+
+    test "a fractional discount on a fractional quantity rounds once" do
+      # 3.5 x 99.99 = 349.965; 12.5% off = 43.745625; net 306.219375 -> 306.22
+      priced = Gst.price_line(%{qty: "3.5", rate: "99.99", tax_rate: "5", discount: "12.5"})
+
+      assert Decimal.equal?(priced.line_total, Decimal.new("306.22"))
+      assert Decimal.equal?(priced.tax, Decimal.new("15.31"))
+      # What was given away and what was charged add back to the rounded gross.
+      assert Decimal.equal?(
+               Decimal.add(priced.line_total, priced.discount_amount),
+               Decimal.new("349.97")
+             )
+    end
+
+    test "a 100% discount makes a free line, with no tax" do
+      priced = Gst.price_line(%{qty: "1", rate: "500.00", tax_rate: "18", discount: "100"})
+
+      assert Decimal.equal?(priced.line_total, Decimal.new("0"))
+      assert Decimal.equal?(priced.tax, Decimal.new("0"))
+      assert Decimal.equal?(priced.discount_amount, Decimal.new("500.00"))
+    end
+
+    test "no discount and a zero discount price the same" do
+      without = Gst.price_line(%{qty: "3", rate: "1500.00", tax_rate: "18"})
+      zero = Gst.price_line(%{qty: "3", rate: "1500.00", tax_rate: "18", discount: "0"})
+
+      assert Decimal.equal?(without.line_total, zero.line_total)
+      assert Decimal.equal?(without.tax, zero.tax)
+      assert Decimal.equal?(without.discount_amount, Decimal.new("0"))
+    end
+
+    test "string-keyed lines from a form price like atom-keyed ones" do
+      atoms = Gst.price_line(%{qty: "2", rate: "250", tax_rate: "12", discount: "5"})
+
+      strings =
+        Gst.price_line(%{"qty" => "2", "rate" => "250", "tax_rate" => "12", "discount" => "5"})
+
+      assert Decimal.equal?(atoms.line_total, strings.line_total)
+      assert Decimal.equal?(atoms.tax, strings.tax)
+    end
+
+    test "totals carry the discount given across all lines" do
+      totals =
+        Gst.totals(
+          [
+            %{qty: "2", rate: "1000.00", tax_rate: "18", discount: "10"},
+            %{qty: "1", rate: "500.00", tax_rate: "18", discount: "0"}
+          ],
+          "Tamil Nadu"
+        )
+
+      assert Decimal.equal?(totals.subtotal, Decimal.new("2300.00"))
+      assert Decimal.equal?(totals.discount_total, Decimal.new("200.00"))
+      assert Decimal.equal?(totals.tax_total, Decimal.new("414.00"))
+      assert Decimal.equal?(totals.cgst, Decimal.new("207.00"))
+      assert Decimal.equal?(totals.sgst, Decimal.new("207.00"))
+      assert Decimal.equal?(totals.grand_total, Decimal.new("2714.00"))
+    end
+  end
+
   describe "intra_state?/1" do
     test "the home state, in any casing or with stray spacing" do
       assert Gst.intra_state?("Tamil Nadu")
