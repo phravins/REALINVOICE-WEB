@@ -41,12 +41,16 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                "[&::-webkit-outer-spin-button]:appearance-none"
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     today = Date.to_iso8601(Date.utc_today())
+    invoice = if params["id"], do: Billing.get_invoice!(params["id"])
+    locked_lines? = invoice && (Billing.owned_by_desk?(invoice) or Billing.credited?(invoice))
 
     {:ok,
      socket
-     |> assign(:page_title, "New invoice")
+     |> assign(:page_title, if(invoice, do: "Edit #{invoice.invoice_no}", else: "New invoice"))
+     |> assign(:invoice, invoice)
+     |> assign(:locked_lines?, !!locked_lines?)
      |> assign(:payment_types, @payment_types)
      |> assign(:terms, @terms)
      |> assign(:num_input, @num_input)
@@ -63,7 +67,38 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
        "notes" => ""
      })
      |> assign(:lines, [blank_line()])
+     |> load_existing_invoice(invoice)
      |> recalculate()}
+  end
+
+  defp load_existing_invoice(socket, nil), do: socket
+
+  defp load_existing_invoice(socket, invoice) do
+    lines =
+      Enum.map(invoice.lines, fn line ->
+        %{
+          id: line.id,
+          key: System.unique_integer([:positive]),
+          item_id: to_string(line.item_id),
+          qty: decimal_string(line.qty),
+          rate: decimal_string(line.rate),
+          tax_rate: percent_string(line.tax_rate),
+          discount: decimal_string(line.discount),
+          line_total: line.line_total
+        }
+      end)
+
+    socket
+    |> assign(:lines, lines)
+    |> assign(:form, %{
+      "date" => Date.to_iso8601(invoice.date),
+      "customer_id" => to_string(invoice.customer_id || ""),
+      "payment_type" => invoice.payment_type,
+      "terms" => "custom",
+      "due_date" => if(invoice.due_date, do: Date.to_iso8601(invoice.due_date), else: ""),
+      "reference_no" => invoice.reference_no || "",
+      "notes" => invoice.notes || ""
+    })
   end
 
   defp blank_line do
@@ -78,18 +113,13 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
   end
 
   @impl true
-  def handle_event("validate", params, socket) do
-    form =
-      params
-      |> Map.take(@header_fields)
-      |> then(&Map.merge(socket.assigns.form, &1))
-      |> apply_terms(socket.assigns.form)
+  def handle_event(event, _params, %{assigns: %{locked_lines?: true}} = socket)
+      when event in ["add_line", "remove_line"] do
+    {:noreply, socket}
+  end
 
-    {:noreply,
-     socket
-     |> assign(:form, form)
-     |> assign(:lines, merge_lines(socket.assigns.lines, params["lines"], socket.assigns.items))
-     |> recalculate()}
+  def handle_event("validate", params, socket) do
+    {:noreply, update_form(socket, params)}
   end
 
   def handle_event("add_line", _params, socket) do
@@ -99,14 +129,12 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
   def handle_event("remove_line", %{"key" => key}, socket) do
     key = String.to_integer(key)
     kept = Enum.reject(socket.assigns.lines, &(&1.key == key))
-
-    # Never leave the form with nothing to fill in.
     kept = if kept == [], do: [blank_line()], else: kept
-
     {:noreply, socket |> assign(:lines, kept) |> recalculate()}
   end
 
-  def handle_event("save", _params, socket) do
+  def handle_event("save", params, socket) do
+    socket = update_form(socket, params)
     %{form: form, lines: lines} = socket.assigns
 
     attrs = %{
@@ -120,16 +148,42 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
       lines: priced_lines(lines)
     }
 
-    case Billing.create_manual_invoice(attrs) do
+    result =
+      if socket.assigns.invoice,
+        do: Billing.update_invoice(socket.assigns.invoice, attrs),
+        else: Billing.create_manual_invoice(attrs)
+
+    case result do
       {:ok, invoice} ->
+        message =
+          if socket.assigns.invoice,
+            do: "Invoice updated.",
+            else: "#{invoice.invoice_no} raised on the #{invoice.store_node_id} desk."
+
         {:noreply,
-         socket
-         |> put_flash(:info, "#{invoice.invoice_no} raised on the #{invoice.store_node_id} desk.")
-         |> push_navigate(to: ~p"/invoices/#{invoice}")}
+         socket |> put_flash(:info, message) |> push_navigate(to: ~p"/invoices/#{invoice}")}
 
       {:error, changeset} ->
         {:noreply, assign(socket, :errors, error_messages(changeset))}
     end
+  end
+
+  defp update_form(socket, params) do
+    form =
+      params
+      |> Map.take(@header_fields)
+      |> then(&Map.merge(socket.assigns.form, &1))
+      |> apply_terms(socket.assigns.form)
+
+    lines =
+      if socket.assigns.locked_lines?,
+        do: socket.assigns.lines,
+        else: merge_lines(socket.assigns.lines, params["lines"], socket.assigns.items)
+
+    socket
+    |> assign(:form, form)
+    |> assign(:lines, lines)
+    |> recalculate()
   end
 
   # Terms drive the due date: change the terms or the invoice date and the due
@@ -215,7 +269,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
   # error to shout about — it simply does not count towards the totals.
   defp priced_lines(lines) do
     for line <- lines, line.item_id not in [nil, ""] do
-      Map.take(line, [:item_id, :qty, :rate, :tax_rate, :discount])
+      Map.take(line, [:id, :item_id, :qty, :rate, :tax_rate, :discount])
     end
   end
 
@@ -224,10 +278,19 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
     customer = selected_customer(socket)
     place = customer && customer.place_of_supply
 
+    totals =
+      if socket.assigns.locked_lines? do
+        socket.assigns.invoice
+        |> Map.take([:subtotal, :cgst, :sgst, :igst, :grand_total])
+        |> Map.put(:discount_total, Decimal.new(0))
+      else
+        Gst.totals(lines, place)
+      end
+
     socket
     |> assign(:customer, customer)
     |> assign(:intra_state?, Gst.intra_state?(place))
-    |> assign(:totals, Gst.totals(lines, place))
+    |> assign(:totals, totals)
     |> assign(:billable?, lines != [])
   end
 
@@ -276,8 +339,9 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
     field |> to_string() |> String.replace("_", " ") |> String.capitalize()
   end
 
-  defp line_total(%{item_id: id}) when id in [nil, ""], do: nil
-  defp line_total(line), do: Gst.price_line(line).line_total
+  defp line_total(%{line_total: total}, true), do: total
+  defp line_total(%{item_id: id}, _) when id in [nil, ""], do: nil
+  defp line_total(line, _), do: Gst.price_line(line).line_total
 
   @impl true
   def render(assigns) do
@@ -286,8 +350,12 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
       flash={@flash}
       current_scope={@current_scope}
       active={:invoices}
-      title="New invoice"
-      subtitle={"Raised in the back office, filed under the #{Billing.cloud_desk()} desk"}
+      title={@page_title}
+      subtitle={
+        if @invoice,
+          do: "Invoice corrections",
+          else: "Raised in the back office, filed under the #{Billing.cloud_desk()} desk"
+      }
     >
       <:actions>
         <.link navigate={~p"/invoices"}>
@@ -315,8 +383,19 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
         class="grid gap-10 2xl:grid-cols-[minmax(0,1fr)_20rem]"
       >
         <div class="min-w-0 space-y-10">
+          <p
+            :if={@locked_lines?}
+            id="invoice-edit-notice"
+            class="border-y border-border py-3 text-sm text-muted-foreground"
+          >
+            You can edit the customer, dates, payment type, reference and notes.
+            Line items and charged amounts are kept unchanged because this invoice
+            was issued by a billing desk or has credit notes.
+          </p>
+
           <div :if={@errors != []} class="border-y border-destructive/40 bg-destructive/5 px-4 py-3">
             <p class="text-sm font-medium text-destructive">This invoice was not saved</p>
+
             <ul class="mt-1 list-disc pl-5 text-xs text-destructive">
               <li :for={message <- @errors}>{message}</li>
             </ul>
@@ -324,10 +403,10 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
           <section>
             <.section_heading title="Invoice" />
-
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div class="space-y-1.5">
                 <.label for="invoice-customer">Customer</.label>
+
                 <.select_input
                   id="invoice-customer"
                   name="customer_id"
@@ -351,11 +430,19 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
               <div class="space-y-1.5">
                 <.label for="invoice-payment">Payment type</.label>
+
                 <.select_input
                   id="invoice-payment"
                   name="payment_type"
                   value={@form["payment_type"]}
                 >
+                  <option
+                    :if={@form["payment_type"] not in @payment_types}
+                    value={@form["payment_type"]}
+                    selected
+                  >
+                    {@form["payment_type"]}
+                  </option>
                   <option
                     :for={type <- @payment_types}
                     value={type}
@@ -368,6 +455,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
               <div class="space-y-1.5">
                 <.label for="invoice-terms">Payment terms</.label>
+
                 <.select_input id="invoice-terms" name="terms" value={@form["terms"]}>
                   <option
                     :for={{label, value} <- @terms}
@@ -381,6 +469,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
               <div class="space-y-1.5">
                 <.label for="invoice-due">Due date</.label>
+
                 <.input
                   id="invoice-due"
                   type="date"
@@ -392,6 +481,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
               <div class="space-y-1.5">
                 <.label for="invoice-reference">Reference / PO</.label>
+
                 <.input
                   id="invoice-reference"
                   type="text"
@@ -405,6 +495,8 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
             <p id="tax-regime" class="mt-3 text-xs text-tertiary-foreground">
               <%= cond do %>
+                <% @locked_lines? -> %>
+                  Tax amounts remain as originally charged.
                 <% is_nil(@customer) -> %>
                   A counter sale is billed where it stands, so CGST + SGST applies.
                 <% @intra_state? -> %>
@@ -418,32 +510,43 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
           <section>
             <.section_heading
               title="Line items"
-              description="Rate and tax come from the catalogue when you pick an item and stay editable. A discount comes off the line before tax."
+              description={
+                if @locked_lines?,
+                  do: "Original line items and charged amounts",
+                  else:
+                    "Rate and tax come from the catalogue when you pick an item and stay editable. A discount comes off the line before tax."
+              }
             />
-
             <div class="overflow-x-auto">
               <.table class="min-w-[46rem]">
                 <.table_header>
                   <.table_row>
                     <.table_head class="font-normal text-tertiary-foreground">Item</.table_head>
+
                     <.table_head class="w-20 text-right font-normal text-tertiary-foreground">
                       Qty
                     </.table_head>
+
                     <.table_head class="w-32 text-right font-normal text-tertiary-foreground">
                       Rate
                     </.table_head>
+
                     <.table_head class="w-20 text-right font-normal text-tertiary-foreground">
                       Disc %
                     </.table_head>
+
                     <.table_head class="w-24 text-right font-normal text-tertiary-foreground">
                       Tax %
                     </.table_head>
+
                     <.table_head class="w-32 text-right font-normal text-tertiary-foreground">
                       Line total
                     </.table_head>
+
                     <.table_head class="w-10"><span class="sr-only">Remove</span></.table_head>
                   </.table_row>
                 </.table_header>
+
                 <.table_body>
                   <.table_row
                     :for={{line, index} <- Enum.with_index(@lines)}
@@ -455,6 +558,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                         name={"lines[#{index}][item_id]"}
                         value={line.item_id}
                         prompt="Choose an item"
+                        disabled={@locked_lines?}
                       >
                         <option
                           :for={item <- @items}
@@ -465,6 +569,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                         </option>
                       </.select_input>
                     </.table_cell>
+
                     <.table_cell>
                       <.input
                         id={"line-#{line.key}-qty"}
@@ -474,8 +579,10 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                         step="any"
                         min="0"
                         class={@num_input}
+                        disabled={@locked_lines?}
                       />
                     </.table_cell>
+
                     <.table_cell>
                       <.input
                         id={"line-#{line.key}-rate"}
@@ -485,8 +592,10 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                         step="0.01"
                         min="0"
                         class={@num_input}
+                        disabled={@locked_lines?}
                       />
                     </.table_cell>
+
                     <.table_cell>
                       <.input
                         id={"line-#{line.key}-discount"}
@@ -497,8 +606,10 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                         min="0"
                         max="100"
                         class={@num_input}
+                        disabled={@locked_lines?}
                       />
                     </.table_cell>
+
                     <.table_cell>
                       <.input
                         id={"line-#{line.key}-tax"}
@@ -509,13 +620,17 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                         min="0"
                         max="100"
                         class={@num_input}
+                        disabled={@locked_lines?}
                       />
                     </.table_cell>
+
                     <.table_cell class="text-right whitespace-nowrap">
-                      {money(line_total(line))}
+                      {money(line_total(line, @locked_lines?))}
                     </.table_cell>
+
                     <.table_cell>
                       <.button
+                        :if={!@locked_lines?}
                         type="button"
                         variant="ghost"
                         size="sm"
@@ -532,6 +647,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
             </div>
 
             <.button
+              :if={!@locked_lines?}
               id="add-line"
               type="button"
               variant="ghost"
@@ -547,8 +663,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
             <.section_heading
               title="Notes"
               description="Printed on the invoice — terms, bank details, a thank-you."
-            />
-            <textarea
+            /> <textarea
               id="invoice-notes"
               name="notes"
               rows="3"
@@ -561,7 +676,6 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
         <aside class="max-w-md 2xl:sticky 2xl:top-24 2xl:max-w-none 2xl:self-start">
           <.section_heading title="Summary" />
-
           <dl
             id="invoice-summary"
             class="divide-y divide-border border-y border-border tabular-nums"
@@ -571,35 +685,46 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">Discount</dt>
+
               <dd id="discount-total" class="text-sm">−{money(@totals.discount_total)}</dd>
             </div>
+
             <div class="flex items-baseline justify-between gap-6 py-3">
               <dt class="text-sm text-muted-foreground">Taxable value</dt>
+
               <dd id="taxable-value" class="text-sm">{money(@totals.subtotal)}</dd>
             </div>
+
             <div
               :if={Decimal.gt?(@totals.cgst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">CGST</dt>
+
               <dd id="cgst" class="text-sm">{money(@totals.cgst)}</dd>
             </div>
+
             <div
               :if={Decimal.gt?(@totals.sgst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">SGST</dt>
+
               <dd id="sgst" class="text-sm">{money(@totals.sgst)}</dd>
             </div>
+
             <div
               :if={Decimal.gt?(@totals.igst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">IGST</dt>
+
               <dd id="igst" class="text-sm">{money(@totals.igst)}</dd>
             </div>
+
             <div class="flex items-baseline justify-between gap-6 py-3">
               <dt class="text-sm font-medium">Grand total</dt>
+
               <dd id="grand-total" class="text-base font-semibold">{money(@totals.grand_total)}</dd>
             </div>
           </dl>
@@ -618,11 +743,13 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
 
           <div class="mt-6 flex flex-col gap-2">
             <.button id="save-invoice" disabled={!@billable?} phx-disable-with="Saving…">
-              Raise invoice
+              {if @invoice, do: "Save changes", else: "Raise invoice"}
             </.button>
+
             <.link navigate={~p"/invoices"}>
               <.button type="button" variant="ghost" class="w-full">Cancel</.button>
             </.link>
+
             <p :if={!@billable?} class="text-xs text-tertiary-foreground">
               Choose an item on at least one line.
             </p>

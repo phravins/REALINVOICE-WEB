@@ -79,13 +79,11 @@ defmodule RealinvoiceCloudWeb.CatalogueLiveTest do
       refute html =~ "Kaveri Infotech LLP"
     end
 
-    test "offers a way to record a customer, but never to delete one", %{conn: conn} do
-      {:ok, _lv, html} = live(conn, ~p"/customers")
+    test "offers a new customer form and confirmed row deletion", %{conn: conn} do
+      {:ok, lv, html} = live(conn, ~p"/customers")
 
-      # The office keeps its own customer book (see BackOfficeWritesLiveTest),
-      # but nothing here removes a record — a desk's history depends on them.
       assert html =~ "New customer"
-      refute html =~ "Delete"
+      assert has_element?(lv, "button[phx-click='delete'][data-confirm]")
     end
   end
 
@@ -170,13 +168,11 @@ defmodule RealinvoiceCloudWeb.CatalogueLiveTest do
       assert html =~ "No matching items"
     end
 
-    test "offers a way to add an item, but never to delete one", %{conn: conn} do
-      {:ok, lv, html} = live(conn, ~p"/items")
+    test "offers a new item form and confirmed row deletion", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/items")
 
-      # The office keeps its own catalogue (see ItemFormLiveTest), but nothing
-      # here removes an item — invoices already raised point at it.
       assert has_element?(lv, ~s{a[href="/items/new"]})
-      refute html =~ "Delete"
+      assert has_element?(lv, "button[phx-click='delete'][data-confirm]")
     end
   end
 

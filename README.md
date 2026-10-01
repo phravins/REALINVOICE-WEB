@@ -81,6 +81,23 @@ Optional business details can be set at startup with
 `INVOICE_BUSINESS_EMAIL` and `INVOICE_BUSINESS_PHONE`. The name defaults to
 RealInvoice, the billing desk is always shown, and absent details are omitted.
 
+## Editing and deleting rows
+
+Invoices, customers and items each have a pencil and bin icon on every row.
+The pencil opens the edit form; the bin asks for confirmation before deletion.
+Customer and item edits use their existing forms. Invoice edits preserve the
+invoice number, desk and sync identity. Uncredited CLOUD invoices allow line
+edits and recalculate totals; desk-issued or credited invoices allow header
+edits while preserving their original lines and charged amounts.
+
+Deleting an invoice removes its lines too. An invoice with credit notes cannot
+be deleted, and customers or items referenced by billing documents cannot be
+deleted. The page explains these restrictions if a delete is blocked. Open
+invoice lists, documents and dashboard totals update after invoice changes.
+Deleted desk records may return on the next sync; customer and item edits are
+local overrides and their next sync wins. Ingest keeps its append-only invoice
+and idempotency rules.
+
 ## Data model
 
 Six tables mirror the desktop app's core data model, all under the
@@ -141,7 +158,8 @@ their own desk id — `CLOUD`:
 
 A customer or item that came up from a till can be corrected here too, but that
 desk owns the record: the next sync of it wins, and the form says so before you
-type. Nothing in the back office deletes a billing record.
+type. Bin actions can delete unused records, subject to the linked-document
+restrictions described above.
 
 ### How the forms keep the arithmetic right
 
@@ -169,7 +187,7 @@ was on screen.
 ### Credit notes
 
 A credit note corrects an invoice the desk has already issued. It is a separate
-document, not an edit: invoices stay append-only, and what an invoice is worth
+document, not an edit to charged desk amounts, and what an invoice is worth
 today is its grand total less the credit notes raised against it.
 
 Three decisions are worth knowing, because the rest of the app depends on them:
@@ -341,8 +359,8 @@ a list, more than 1000 rows).
     same ids. A row's identity is (node, `client_id`) — client ids are generated
     by a desk and are only unique within it, so two desks may use the same id for
     unrelated rows without colliding.
-  * **Invoices and credit notes are append-only.** Once stored, neither is ever
-    rewritten, whatever a later batch says — a re-sent one comes back
+  * **Invoice and credit-note ingest is append-only.** A later batch never
+    rewrites an existing record — a re-sent one comes back
     `unchanged`, so a retried credit note cannot be counted twice. A desk that
     needs to correct an invoice issues a credit note; one that needs to correct a
     credit note issues another document, it does not amend the one already sent.

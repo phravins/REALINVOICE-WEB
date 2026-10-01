@@ -22,6 +22,10 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
   end
 
   @impl true
+  def handle_info({event, _invoice}, socket) when event in [:invoice_updated, :invoice_deleted] do
+    {:noreply, load_metrics(socket)}
+  end
+
   def handle_info({:invoice_created, _invoice}, socket) do
     {:noreply, load_metrics(socket)}
   end
@@ -85,7 +89,6 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             title="Revenue by node, today"
             description="Which billing desk took the money."
           />
-
           <div :if={@metrics.by_node != []} class="space-y-3">
             <div :for={row <- @metrics.by_node} class="space-y-1.5">
               <div class="flex items-baseline justify-between gap-4 text-sm">
@@ -95,11 +98,13 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
                   <span class="ml-2">
                     {row.count} {pluralise(row.count, "invoice")}
                   </span>
+
                   <span :if={credited?(row)} class="ml-2">
                     less {money(row.credited)} credited
                   </span>
                 </span>
               </div>
+
               <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
                 <div
                   class="h-full rounded-full bg-primary"
@@ -124,9 +129,11 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             }>
               <.button variant="outline" size="sm">Today's invoices</.button>
             </.link>
+
             <.link navigate={~p"/invoices"}>
               <.button variant="outline" size="sm">All invoices</.button>
             </.link>
+
             <.link navigate={~p"/customers"}>
               <.button variant="outline" size="sm">Customers</.button>
             </.link>
@@ -156,7 +163,9 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
     <.card class="shadow-none">
       <.card_content class="p-5">
         <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
+
         <p class="mt-2 text-xl font-semibold tabular-nums">{@value}</p>
+
         <p :if={@hint} class="mt-1 text-xs text-tertiary-foreground">{@hint}</p>
       </.card_content>
     </.card>

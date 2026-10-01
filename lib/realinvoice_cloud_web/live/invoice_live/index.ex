@@ -55,9 +55,37 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
     {:noreply, push_patch(socket, to: ~p"/invoices")}
   end
 
+  def handle_event("delete", %{"id" => id}, socket) do
+    case Billing.delete_invoice(id) do
+      {:ok, _invoice} ->
+        {:noreply, socket |> reload_invoices() |> put_flash(:info, "Invoice deleted.")}
+
+      {:error, :not_found} ->
+        {:noreply, socket |> reload_invoices() |> put_flash(:info, "Invoice already deleted.")}
+
+      {:error, _changeset} ->
+        {:noreply,
+         put_flash(socket, :error, "This invoice has credit notes and cannot be deleted.")}
+    end
+  end
+
+  defp reload_invoices(socket) do
+    invoices = Billing.list_invoices(socket.assigns.filters)
+
+    socket
+    |> assign(:count, length(invoices))
+    |> assign(:total, sum_grand_total(invoices))
+    |> assign(:credited_total, sum_credited(invoices))
+    |> stream(:invoices, invoices, reset: true)
+  end
+
   # A credit note changes an existing row's credit column and the net total, so
   # the affected invoice is re-read and swapped in place.
   @impl true
+  def handle_info({event, _invoice}, socket) when event in [:invoice_updated, :invoice_deleted] do
+    {:noreply, reload_invoices(socket)}
+  end
+
   def handle_info({:credit_note_created, note}, socket) do
     invoice = Billing.get_invoice!(note.original_invoice_id)
 
@@ -123,11 +151,11 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
 
       <div class="space-y-6">
         <.filter_bar filters={@filters} nodes={@nodes} filtered?={@filtered?} />
-
         <div class="flex items-baseline justify-between gap-4 text-sm">
           <p class="text-muted-foreground">
             {@count} {if @count == 1, do: "invoice", else: "invoices"}
           </p>
+
           <p class="text-muted-foreground">
             <span :if={Decimal.gt?(@credited_total, 0)}>
               Billed {money(@total)} less {money(@credited_total)} credited ·
@@ -139,46 +167,58 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
           </p>
         </div>
 
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
           <.table>
             <.table_header>
               <.table_row>
                 <.table_head class="font-normal text-tertiary-foreground">Invoice No</.table_head>
+
                 <.table_head class="font-normal text-tertiary-foreground">Date</.table_head>
+
                 <.table_head class="font-normal text-tertiary-foreground">Customer</.table_head>
+
                 <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
+
                 <.table_head class="font-normal text-tertiary-foreground">Payment</.table_head>
+
                 <.table_head class="text-right font-normal text-tertiary-foreground">
                   Credits
                 </.table_head>
+
                 <.table_head class="text-right font-normal text-tertiary-foreground">
                   Grand Total
                 </.table_head>
+
+                <.table_head class="w-24"><span class="sr-only">Actions</span></.table_head>
               </.table_row>
             </.table_header>
+
             <.table_body phx-update="stream" id="invoices">
               <.table_row
                 :for={{dom_id, invoice} <- @streams.invoices}
                 id={dom_id}
-                class="cursor-pointer"
-                phx-click={JS.navigate(~p"/invoices/#{invoice}")}
               >
                 <.table_cell class="font-medium">
                   <.link navigate={~p"/invoices/#{invoice}"} class="hover:underline">
                     {invoice.invoice_no}
                   </.link>
                 </.table_cell>
+
                 <.table_cell class="whitespace-nowrap">{date(invoice.date)}</.table_cell>
+
                 <.table_cell>
                   <span :if={invoice.customer}>{invoice.customer.name}</span>
                   <span :if={is_nil(invoice.customer)} class="text-muted-foreground">
                     Counter sale
                   </span>
                 </.table_cell>
+
                 <.table_cell>
                   <.badge variant="secondary">{invoice.store_node_id}</.badge>
                 </.table_cell>
+
                 <.table_cell>{invoice.payment_type}</.table_cell>
+
                 <.table_cell class="text-right whitespace-nowrap">
                   <span :if={Billing.credited?(invoice)} class="text-muted-foreground">
                     −{money(Billing.credited_total(invoice))}
@@ -188,6 +228,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
                   </span>
                   <span :if={!Billing.credited?(invoice)} class="text-muted-foreground">—</span>
                 </.table_cell>
+
                 <.table_cell class="text-right font-medium whitespace-nowrap">
                   <span :if={!Billing.credited?(invoice)}>{money(invoice.grand_total)}</span>
                   <span :if={Billing.credited?(invoice)}>
@@ -196,6 +237,15 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
                       {money(invoice.grand_total)}
                     </span>
                   </span>
+                </.table_cell>
+
+                <.table_cell>
+                  <.row_actions
+                    edit_path={~p"/invoices/#{invoice}/edit"}
+                    record_id={invoice.id}
+                    label={"invoice #{invoice.invoice_no}"}
+                    confirmation={"Delete #{invoice.invoice_no} and its line items? Invoices with credit notes cannot be deleted. Synced invoices may return on the next desk sync."}
+                  />
                 </.table_cell>
               </.table_row>
             </.table_body>
@@ -231,6 +281,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
     >
       <div class="min-w-56 flex-1 space-y-1.5">
         <.label for="filter-q">Search</.label>
+
         <.input
           id="filter-q"
           type="text"
@@ -253,6 +304,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
 
       <div class="space-y-1.5">
         <.label for="filter-node">Node</.label>
+
         <.select_input id="filter-node" name="node" value={@filters["node"]} prompt="All nodes">
           <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
             {node}
@@ -262,6 +314,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
 
       <div class="space-y-1.5">
         <.label for="filter-credited">Credits</.label>
+
         <.select_input
           id="filter-credited"
           name="credited"
@@ -271,6 +324,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Index do
           <option value="credited" selected={@filters["credited"] == "credited"}>
             Corrected
           </option>
+
           <option value="uncredited" selected={@filters["credited"] == "uncredited"}>
             Not corrected
           </option>

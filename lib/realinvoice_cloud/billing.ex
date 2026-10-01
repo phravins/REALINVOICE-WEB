@@ -4,8 +4,9 @@ defmodule RealinvoiceCloud.Billing do
 
   Most rows here belong to a billing desk: they arrive through the ingest API,
   the desk is the authority on them, and the back office reports on them without
-  rewriting them. A synced invoice is still append-only and its figures are
-  still stored exactly as sent.
+  recomputing desk amounts. Ingest remains append-only. Staff can correct an
+  invoice's header locally and delete invoices without credit notes; its desk
+  figures are never recalculated. Unused customers and items can be deleted.
 
   ## Documents the back office raises itself
 
@@ -76,7 +77,8 @@ defmodule RealinvoiceCloud.Billing do
   @doc """
   Subscribes the calling process to invoice activity.
 
-  Messages arrive as `{:invoice_created, %Invoice{}}` or
+  Messages arrive as `{:invoice_created, %Invoice{}}`,
+  `{:invoice_updated, %Invoice{}}`, `{:invoice_deleted, %Invoice{}}` or
   `{:credit_note_created, %CreditNote{}}`.
   """
   def subscribe do
@@ -192,6 +194,90 @@ defmodule RealinvoiceCloud.Billing do
   end
 
   @doc """
+  Corrects an invoice without changing its number, desk or sync identity.
+
+  Desk-issued and credited invoices allow header corrections only; their
+  charged lines and amounts remain intact. Uncredited CLOUD invoices can also
+  be repriced from edited lines. The decision uses the current locked record.
+  """
+  def update_invoice(%Invoice{id: id}, attrs) do
+    attrs = Map.new(attrs, fn {key, value} -> {to_string(key), value} end)
+    attrs = Map.take(attrs, ~w(date customer_id payment_type due_date reference_no notes lines))
+
+    result =
+      Repo.transaction(fn ->
+        invoice =
+          Repo.one!(from i in Invoice, where: i.id == ^id, lock: "FOR UPDATE")
+          |> Repo.preload(:lines)
+
+        credited = Repo.exists?(from c in CreditNote, where: c.original_invoice_id == ^id)
+
+        attrs =
+          if owned_by_desk?(invoice) or credited do
+            Map.delete(attrs, "lines")
+          else
+            price_invoice_changes(invoice, attrs)
+          end
+
+        case invoice |> Invoice.changeset(attrs) |> Repo.update() do
+          {:ok, saved} -> saved
+          {:error, changeset} -> Repo.rollback(changeset)
+        end
+      end)
+
+    case result do
+      {:ok, invoice} ->
+        invoice = get_invoice!(invoice.id)
+        broadcast({:invoice_updated, invoice})
+        {:ok, invoice}
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
+  end
+
+  defp price_invoice_changes(invoice, attrs) do
+    lines = Map.get(attrs, "lines", invoice.lines)
+    customer = fetch_customer(Map.get(attrs, "customer_id", invoice.customer_id))
+    totals = Gst.totals(lines, customer && customer.place_of_supply)
+
+    priced =
+      Enum.zip(lines, totals.lines)
+      |> Enum.map(fn {line, amounts} ->
+        amounts
+        |> Map.take([:qty, :rate, :tax_rate, :discount, :line_total])
+        |> Map.merge(Map.take(line, [:id]))
+        |> Map.put(:item_id, Map.get(line, :item_id) || Map.get(line, "item_id"))
+      end)
+
+    attrs
+    |> Map.merge(
+      Map.new(Map.take(totals, [:subtotal, :cgst, :sgst, :igst, :grand_total]), fn {k, v} ->
+        {to_string(k), v}
+      end)
+    )
+    |> Map.put("lines", priced)
+  end
+
+  @doc "Deletes an invoice and its lines, unless credit notes refer to it."
+  def delete_invoice(%Invoice{} = invoice) do
+    invoice
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.no_assoc_constraint(:credit_notes)
+    |> Repo.delete(stale_error_field: :id)
+    |> case do
+      {:ok, deleted} ->
+        broadcast({:invoice_deleted, deleted})
+        {:ok, deleted}
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
+  end
+
+  def delete_invoice(id), do: delete_by_id(Invoice, id, &delete_invoice/1)
+
+  @doc """
   Raises an invoice in the back office, under the cloud desk.
 
   The caller supplies the customer, date, payment type and lines; everything
@@ -244,7 +330,7 @@ defmodule RealinvoiceCloud.Billing do
       |> Enum.zip(totals.lines)
       |> Enum.map(fn {line, priced} ->
         %{
-          item_id: line[:item_id] || line["item_id"],
+          item_id: Map.get(line, :item_id) || Map.get(line, "item_id"),
           qty: priced.qty,
           rate: priced.rate,
           tax_rate: priced.tax_rate,
@@ -543,6 +629,16 @@ defmodule RealinvoiceCloud.Billing do
     |> Repo.update()
   end
 
+  @doc "Deletes an unused customer. Existing invoices keep their customer."
+  def delete_customer(%Customer{} = customer) do
+    customer
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.no_assoc_constraint(:invoices)
+    |> Repo.delete(stale_error_field: :id)
+  end
+
+  def delete_customer(id), do: delete_by_id(Customer, id, &delete_customer/1)
+
   ## Items
 
   @doc """
@@ -616,6 +712,24 @@ defmodule RealinvoiceCloud.Billing do
     item
     |> Item.changeset(attrs)
     |> Repo.update()
+  end
+
+  @doc "Deletes an unused item. Invoice and credit-note lines retain their items."
+  def delete_item(%Item{} = item) do
+    item
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.foreign_key_constraint(:id, name: :invoice_lines_item_id_fkey)
+    |> Ecto.Changeset.foreign_key_constraint(:id, name: :credit_note_lines_item_id_fkey)
+    |> Repo.delete(stale_error_field: :id)
+  end
+
+  def delete_item(id), do: delete_by_id(Item, id, &delete_item/1)
+
+  defp delete_by_id(schema, id, delete) do
+    case Repo.get(schema, id) do
+      nil -> {:error, :not_found}
+      record -> delete.(record)
+    end
   end
 
   ## A person's own work, for their profile

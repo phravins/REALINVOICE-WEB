@@ -49,6 +49,34 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
     {:noreply, push_patch(socket, to: ~p"/items")}
   end
 
+  def handle_event("delete", %{"id" => id}, socket) do
+    case Billing.delete_item(id) do
+      {:ok, _item} ->
+        items = Billing.list_items(socket.assigns.filters)
+
+        {:noreply,
+         socket
+         |> assign(items: items, count: length(items))
+         |> put_flash(:info, "Item deleted.")}
+
+      {:error, :not_found} ->
+        items = Billing.list_items(socket.assigns.filters)
+
+        {:noreply,
+         socket
+         |> assign(items: items, count: length(items))
+         |> put_flash(:info, "Item already deleted.")}
+
+      {:error, _changeset} ->
+        {:noreply,
+         put_flash(
+           socket,
+           :error,
+           "This item is used on an invoice or credit note and cannot be deleted."
+         )}
+    end
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -76,6 +104,7 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
         >
           <div class="min-w-56 flex-1 space-y-1.5">
             <.label for="filter-q">Search</.label>
+
             <.input
               id="filter-q"
               type="text"
@@ -88,6 +117,7 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
 
           <div class="space-y-1.5">
             <.label for="filter-node">Node</.label>
+
             <.select_input id="filter-node" name="node" value={@filters["node"]} prompt="All nodes">
               <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
                 {node}
@@ -104,46 +134,68 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
           {@count} {if @count == 1, do: "item", else: "items"}
         </p>
 
-        <div :if={@count > 0} class="overflow-x-auto">
+        <div :if={@count > 0} class="relative overflow-x-auto">
           <.table>
             <.table_header>
               <.table_row>
                 <.table_head class="font-normal text-tertiary-foreground">Code</.table_head>
+
                 <.table_head class="font-normal text-tertiary-foreground">Description</.table_head>
+
                 <.table_head class="font-normal text-tertiary-foreground">UOM</.table_head>
+
                 <.table_head class="text-right font-normal text-tertiary-foreground">
                   Rate
                 </.table_head>
+
                 <.table_head class="text-right font-normal text-tertiary-foreground">Tax</.table_head>
+
                 <.table_head class="text-right font-normal text-tertiary-foreground">
                   Incl. GST
                 </.table_head>
+
                 <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
+
+                <.table_head class="w-24"><span class="sr-only">Actions</span></.table_head>
               </.table_row>
             </.table_header>
+
             <.table_body>
               <.table_row
                 :for={item <- @items}
                 id={"item-#{item.id}"}
-                class="cursor-pointer"
-                phx-click={JS.navigate(~p"/items/#{item}/edit")}
               >
                 <.table_cell class="font-medium whitespace-nowrap">
                   <.link navigate={~p"/items/#{item}/edit"} class="hover:underline">
                     {item.item_code}
                   </.link>
                 </.table_cell>
+
                 <.table_cell>{item.description || "—"}</.table_cell>
+
                 <.table_cell>{item.uom || "—"}</.table_cell>
+
                 <.table_cell class="text-right whitespace-nowrap">{money(item.rate)}</.table_cell>
+
                 <.table_cell class="text-right whitespace-nowrap">
                   {percent(item.tax_rate)}
                 </.table_cell>
+
                 <.table_cell class="text-right whitespace-nowrap text-muted-foreground">
                   {money(price_with_tax(item))}
                 </.table_cell>
+
                 <.table_cell>
                   <.badge variant="secondary">{item.store_node_id}</.badge>
+                </.table_cell>
+
+                <.table_cell>
+                  <.row_actions
+                    edit_path={~p"/items/#{item}/edit"}
+                    record_id={item.id}
+                    label={"item #{item.item_code}"}
+                    confirmation={"Delete #{item.item_code}? Items used on invoices or credit notes cannot be deleted. Synced records may return on the next desk sync."}
+                  />
                 </.table_cell>
               </.table_row>
             </.table_body>

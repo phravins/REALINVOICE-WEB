@@ -2,8 +2,8 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Show do
   @moduledoc """
   One invoice: who it was for, what was on it, and what it came to.
 
-  Read-only, like everything else in the back office at this stage — the desk
-  that issued the invoice is the authority on its contents.
+  The charged figures of a desk-issued invoice remain the desk's authority.
+  Header corrections are available from the list's edit action.
 
   Any credit notes raised against it are shown underneath, with the net the
   invoice is actually worth once they are taken off.
@@ -32,6 +32,21 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.Show do
   end
 
   def handle_info({:invoice_created, _invoice}, socket), do: {:noreply, socket}
+
+  def handle_info({:invoice_updated, invoice}, socket) do
+    if invoice.id == socket.assigns.invoice.id,
+      do: {:noreply, load_invoice(socket, invoice.id)},
+      else: {:noreply, socket}
+  end
+
+  def handle_info({:invoice_deleted, invoice}, socket) do
+    if invoice.id == socket.assigns.invoice.id do
+      {:noreply,
+       socket |> put_flash(:info, "Invoice deleted.") |> push_navigate(to: ~p"/invoices")}
+    else
+      {:noreply, socket}
+    end
+  end
 
   defp load_invoice(socket, id) do
     invoice = Billing.get_invoice!(id)
