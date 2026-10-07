@@ -86,21 +86,21 @@ defmodule SampleBilling do
     [
       %{
         name: "Vaanavil Systems Pvt Ltd",
-        gstin: "33AABCV1234M1Z7",
+        gstin: "33AABCV1234M1ZG",
         place_of_supply: "Tamil Nadu",
         mobile: "+91 98400 11223",
         store_node_id: "POS-01"
       },
       %{
         name: "Nandhini Traders",
-        gstin: "29AACCN5678K1Z3",
+        gstin: "29AACCN5678K1ZS",
         place_of_supply: "Karnataka",
         mobile: "+91 98861 44556",
         store_node_id: "POS-01"
       },
       %{
         name: "Kaveri Infotech LLP",
-        gstin: "33AAGCK9012P1Z9",
+        gstin: "33AAGCK9012P1Z8",
         place_of_supply: "Tamil Nadu",
         mobile: "+91 90031 77889",
         store_node_id: "POS-02"

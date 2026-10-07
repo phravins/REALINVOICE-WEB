@@ -96,7 +96,7 @@ defmodule RealinvoiceCloudWeb.SyncLiveUpdateTest do
 
     html = render(lv)
     refute html =~ "No data yet"
-    assert html =~ "Revenue today"
+    assert html =~ "Net revenue"
     assert html =~ "₹2,360.00"
     assert html =~ "POS-07"
   end

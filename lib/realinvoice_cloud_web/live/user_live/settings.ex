@@ -27,7 +27,6 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
             title="Email address"
             description="Changing this sends a confirmation link to the new address. The change only takes effect once that link is opened."
           />
-
           <.form
             for={@email_form}
             id="email_form"
@@ -37,6 +36,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
           >
             <.form_item>
               <.form_label field={@email_form[:email]}>Email</.form_label>
+              
               <.form_control>
                 <.input
                   field={@email_form[:email]}
@@ -46,19 +46,17 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
                   required
                 />
               </.form_control>
-              <.form_message field={@email_form[:email]} />
+               <.form_message field={@email_form[:email]} />
             </.form_item>
-
-            <.button phx-disable-with="Changing…">Change email</.button>
+             <.button phx-disable-with="Changing…">Change email</.button>
           </.form>
         </section>
-
+        
         <section>
           <.section_heading
             title="Password"
             description="Set a new password for signing in."
           />
-
           <.form
             for={@password_form}
             id="password_form"
@@ -76,9 +74,9 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
               spellcheck="false"
               value={@current_email}
             />
-
             <.form_item>
               <.form_label field={@password_form[:password]}>New password</.form_label>
+              
               <.form_control>
                 <.input
                   field={@password_form[:password]}
@@ -88,13 +86,14 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
                   required
                 />
               </.form_control>
-              <.form_message field={@password_form[:password]} />
+               <.form_message field={@password_form[:password]} />
             </.form_item>
-
+            
             <.form_item>
               <.form_label field={@password_form[:password_confirmation]}>
                 Confirm new password
               </.form_label>
+              
               <.form_control>
                 <.input
                   field={@password_form[:password_confirmation]}
@@ -103,10 +102,9 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
                   spellcheck="false"
                 />
               </.form_control>
-              <.form_message field={@password_form[:password_confirmation]} />
+               <.form_message field={@password_form[:password_confirmation]} />
             </.form_item>
-
-            <.button phx-disable-with="Saving…">Save password</.button>
+             <.button phx-disable-with="Saving…">Save password</.button>
           </.form>
         </section>
       </div>

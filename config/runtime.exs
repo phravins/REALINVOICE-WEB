@@ -31,6 +31,9 @@ config :realinvoice_cloud,
     name: System.get_env("INVOICE_BUSINESS_NAME", "RealInvoice"),
     address: System.get_env("INVOICE_BUSINESS_ADDRESS"),
     gstin: System.get_env("INVOICE_BUSINESS_GSTIN"),
+    # The supplier's state as printed on a tax invoice. Optional: read from the
+    # GSTIN's state code when unset, and from the GST home state after that.
+    state: System.get_env("INVOICE_BUSINESS_STATE"),
     email: System.get_env("INVOICE_BUSINESS_EMAIL"),
     phone: System.get_env("INVOICE_BUSINESS_PHONE")
   ]

@@ -20,6 +20,9 @@ defmodule RealinvoiceCloud.Billing.Customer do
     field :gstin, :string
     field :place_of_supply, :string
     field :mobile, :string
+
+    # Billing address — a mandatory particular of a tax invoice (Rule 46).
+    field :address, :string
     field :store_node_id, :string
 
     # Who recorded this customer in the back office (an email, like
@@ -49,6 +52,7 @@ defmodule RealinvoiceCloud.Billing.Customer do
       :gstin,
       :place_of_supply,
       :mobile,
+      :address,
       :store_node_id,
       :created_by,
       :client_id,
@@ -59,8 +63,32 @@ defmodule RealinvoiceCloud.Billing.Customer do
     |> validate_length(:name, max: 160)
     |> validate_length(:place_of_supply, max: 80)
     |> validate_length(:mobile, max: 20)
+    |> validate_length(:address, max: 500)
     |> validate_format(:gstin, @gstin_format, message: "is not a valid GSTIN")
     |> unique_constraint([:node_id, :client_id])
+  end
+
+  @doc """
+  The stricter checks applied to a customer typed in the back office.
+
+  On top of `changeset/2`, the GSTIN's check digit has to be right. Only office
+  writes go through this: a desk's record is the desk's, and ingest must not
+  start rejecting rows the desk has already billed against.
+  """
+  def office_changeset(customer, attrs) do
+    changeset = changeset(customer, attrs)
+
+    # A GSTIN that is not even the right shape already says so; the checksum
+    # only has something useful to add about one that is.
+    if Keyword.has_key?(changeset.errors, :gstin) do
+      changeset
+    else
+      validate_change(changeset, :gstin, fn :gstin, gstin ->
+        if RealinvoiceCloud.Billing.Gstin.valid?(gstin),
+          do: [],
+          else: [gstin: "has a check digit that does not match — re-check the GSTIN"]
+      end)
+    end
   end
 
   defp normalise_gstin(nil), do: nil

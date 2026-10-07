@@ -5,12 +5,12 @@ defmodule RealinvoiceCloudWeb.InvoiceExportController do
   alias RealinvoiceCloud.InvoicePdf
   alias RealinvoiceCloudWeb.InvoiceDocument
 
-  def print(conn, %{"id" => id}) do
+  def print(conn, %{"id" => id} = params) do
     invoice = Billing.get_invoice!(id)
 
     conn
     |> put_resp_header("cache-control", "private, no-store")
-    |> html(InvoiceDocument.html(invoice, true))
+    |> html(InvoiceDocument.html(invoice, true, params["copy"] || "original"))
   end
 
   def download(conn, %{"id" => id}) do

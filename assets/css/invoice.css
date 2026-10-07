@@ -104,3 +104,22 @@
   .invoice-document-footer { break-before: avoid; }
   .invoice-lines-section h3 { break-after: avoid; }
 }
+/* Rule 46 / 48 particulars. */
+.invoice-copy-label { margin: -18px 0 14px; text-align: right; color: var(--invoice-muted); font-size: 10px; font-weight: 500; letter-spacing: 1.2px; text-transform: uppercase; }
+.invoice-unit { color: var(--invoice-muted); font-size: 11px; }
+.invoice-parties strong { color: var(--invoice-ink); font-weight: 600; }
+.invoice-sign-off { display: grid; grid-template-columns: 1fr 240px; gap: 36px; align-items: end; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--invoice-border); }
+.invoice-declaration { color: var(--invoice-muted); font-size: 11px; }
+.invoice-signatory { text-align: right; font-size: 12px; }
+.invoice-signatory p:first-child { font-weight: 600; }
+.invoice-signatory p:last-child { color: var(--invoice-muted); font-size: 11px; }
+.invoice-signature-space { height: 48px; border-bottom: 1px solid var(--invoice-border); margin: 6px 0; }
+.invoice-copy-switch { display: flex; gap: 12px; font-size: 12px; }
+.invoice-copy-switch a { color: var(--invoice-muted); }
+.invoice-copy-switch a[aria-current="page"] { color: var(--invoice-ink); font-weight: 600; }
+@media (max-width: 640px) {
+  .invoice-sign-off { grid-template-columns: 1fr; gap: 16px; }
+}
+@media print {
+  .invoice-sign-off { break-inside: avoid; margin-top: 18px; }
+}

@@ -15,6 +15,7 @@ defmodule RealinvoiceCloud.CatalogueAndExtrasTest do
           "rate" => "18000.00",
           "tax_rate" => "18",
           "uom" => "Nos",
+          "hsn_sac" => "85176290",
           "store_node_id" => "POS-01"
         })
 
@@ -32,11 +33,54 @@ defmodule RealinvoiceCloud.CatalogueAndExtrasTest do
       assert errors[:tax_rate] == ["can't be blank"]
     end
 
+    test "requires an HSN/SAC code on the office's own items" do
+      assert {:error, changeset} =
+               Billing.create_item(%{item_code: "SW-9", rate: "1", tax_rate: "18"})
+
+      assert errors_on(changeset)[:hsn_sac] == ["is required on a tax invoice"]
+    end
+
+    test "accepts only a 4, 6 or 8 digit HSN/SAC" do
+      for bad <- ["851", "85176", "8517629012", "85A7"] do
+        assert {:error, changeset} =
+                 Billing.create_item(%{
+                   item_code: "SW-#{bad}",
+                   rate: "1",
+                   tax_rate: "18",
+                   hsn_sac: bad
+                 })
+
+        assert errors_on(changeset)[:hsn_sac] == ["must be 4, 6 or 8 digits"]
+      end
+
+      for good <- ["8517", "851762", "85176290", "9983 14"] do
+        assert {:ok, item} =
+                 Billing.create_item(%{
+                   item_code: "OK-#{good}",
+                   rate: "1",
+                   tax_rate: "18",
+                   hsn_sac: good
+                 })
+
+        assert item.hsn_sac == String.replace(good, " ", "")
+      end
+    end
+
+    test "a desk's item without an HSN still syncs" do
+      assert %{hsn_sac: nil} = item_fixture(%{store_node_id: "POS-01"})
+    end
+
     test "codes are unique within the office catalogue" do
-      {:ok, _} = Billing.create_item(%{item_code: "SW-1", rate: "1", tax_rate: "18"})
+      {:ok, _} =
+        Billing.create_item(%{item_code: "SW-1", rate: "1", tax_rate: "18", hsn_sac: "8517"})
 
       assert {:error, changeset} =
-               Billing.create_item(%{item_code: "SW-1", rate: "2", tax_rate: "18"})
+               Billing.create_item(%{
+                 item_code: "SW-1",
+                 rate: "2",
+                 tax_rate: "18",
+                 hsn_sac: "8517"
+               })
 
       assert %{store_node_id: ["already exists on this billing desk"]} = errors_on(changeset)
     end
@@ -44,7 +88,13 @@ defmodule RealinvoiceCloud.CatalogueAndExtrasTest do
     test "a desk's code does not block the same code in the office" do
       item_fixture(%{item_code: "SW-1", store_node_id: "POS-01"})
 
-      assert {:ok, _} = Billing.create_item(%{item_code: "SW-1", rate: "1", tax_rate: "18"})
+      assert {:ok, _} =
+               Billing.create_item(%{
+                 item_code: "SW-1",
+                 rate: "1",
+                 tax_rate: "18",
+                 hsn_sac: "8517"
+               })
     end
   end
 

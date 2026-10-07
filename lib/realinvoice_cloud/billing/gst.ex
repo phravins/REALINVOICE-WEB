@@ -49,6 +49,7 @@ defmodule RealinvoiceCloud.Billing.Gst do
     discount_total = sum(priced, & &1.discount_amount)
 
     {cgst, sgst, igst} = split(tax_total, place_of_supply)
+    {grand_total, round_off} = round_to_rupee(Decimal.add(subtotal, tax_total))
 
     %{
       lines: priced,
@@ -58,9 +59,86 @@ defmodule RealinvoiceCloud.Billing.Gst do
       sgst: sgst,
       igst: igst,
       tax_total: tax_total,
-      grand_total: Decimal.add(subtotal, tax_total)
+      round_off: round_off,
+      grand_total: grand_total
     }
   end
+
+  @doc """
+  Rounds an invoice total to the nearest rupee, half up, the way Indian
+  invoices are settled. Returns `{rounded_total, round_off}`, where
+  `round_off` is what was added (negative when rounded down) — printed on the
+  invoice as its own line so the arithmetic stays visible.
+
+  The tax figures themselves are never rounded to the rupee: CGST/SGST/IGST
+  stay exact to the paisa and only the payable amount moves. Switch off with
+  `config :realinvoice_cloud, :round_off_to_rupee, false`.
+  """
+  def round_to_rupee(%Decimal{} = total) do
+    if Application.get_env(:realinvoice_cloud, :round_off_to_rupee, true) do
+      rounded = total |> Decimal.round(0, :half_up) |> Decimal.round(2)
+      {rounded, Decimal.sub(rounded, money(total))}
+    else
+      {money(total), Decimal.new("0.00")}
+    end
+  end
+
+  @doc """
+  The HSN-wise tax summary of a set of **stored** lines.
+
+  Groups by HSN/SAC and rate, taking each line's stored taxable value
+  (`line_total`) and deriving its tax the same way `price_line/1` does. Returns
+  `%{rows: [...], tax_total: decimal}`.
+
+  This is a breakdown, not a restatement: for a desk's invoice the caller must
+  compare `tax_total` with the tax the desk stored and only show the derived
+  amounts when the two agree.
+  """
+  def hsn_summary(lines, place_of_supply) do
+    intra? = intra_state?(place_of_supply)
+
+    rows =
+      lines
+      |> Enum.group_by(fn line -> {line_hsn(line), decimal(line.tax_rate)} end)
+      |> Enum.map(fn {{hsn, rate}, group} ->
+        taxable = sum(group, &decimal(&1.line_total))
+
+        tax =
+          sum(
+            group,
+            &(&1.line_total |> decimal() |> Decimal.mult(rate) |> Decimal.div(100) |> money())
+          )
+
+        {cgst, sgst, igst} = if intra?, do: halves(tax), else: {zero(), zero(), tax}
+
+        %{
+          hsn_sac: hsn,
+          tax_rate: rate,
+          taxable: taxable,
+          cgst: cgst,
+          sgst: sgst,
+          igst: igst,
+          tax: tax
+        }
+      end)
+      |> Enum.sort_by(&{&1.hsn_sac || "", Decimal.to_float(&1.tax_rate)})
+
+    %{rows: rows, tax_total: sum(rows, & &1.tax), intra_state?: intra?}
+  end
+
+  @doc """
+  The HSN/SAC a line was billed under: its own copy, else its item's.
+  """
+  def line_hsn(%{hsn_sac: hsn}) when is_binary(hsn) and hsn != "", do: hsn
+  def line_hsn(%{item: %{hsn_sac: hsn}}) when is_binary(hsn) and hsn != "", do: hsn
+  def line_hsn(_line), do: nil
+
+  defp halves(tax) do
+    cgst = tax |> Decimal.div(2) |> money()
+    {cgst, Decimal.sub(tax, cgst), zero()}
+  end
+
+  defp zero, do: Decimal.new("0.00")
 
   @doc """
   Prices one line: its taxable value and the tax on it.
@@ -118,13 +196,10 @@ defmodule RealinvoiceCloud.Billing.Gst do
   # The two halves have to add up to the total exactly, so SGST takes the
   # remainder rather than both halves being rounded independently.
   defp split(tax_total, place_of_supply) do
-    zero = Decimal.new("0.00")
-
     if intra_state?(place_of_supply) do
-      cgst = tax_total |> Decimal.div(2) |> money()
-      {cgst, Decimal.sub(tax_total, cgst), zero}
+      halves(tax_total)
     else
-      {zero, zero, tax_total}
+      {zero(), zero(), tax_total}
     end
   end
 

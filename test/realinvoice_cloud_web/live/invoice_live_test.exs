@@ -188,7 +188,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
       customer =
         customer_fixture(%{
           name: "Nandhini Traders",
-          gstin: "29AACCN5678K1Z3",
+          gstin: "29AACCN5678K1ZS",
           place_of_supply: "Karnataka"
         })
 
@@ -227,7 +227,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
       assert html =~ "RI-2026-0007"
       assert html =~ "Anitha R (till-1)"
       assert html =~ "Nandhini Traders"
-      assert html =~ "29AACCN5678K1Z3"
+      assert html =~ "29AACCN5678K1ZS"
       assert html =~ "Cat6 UTP Cable 305m Box"
       assert html =~ "NW-CAT6-305"
       assert html =~ "₹7,850.00"

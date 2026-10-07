@@ -48,3 +48,7 @@ config :phoenix,
 config :realinvoice_cloud,
        :uploads_dir,
        Path.join(System.tmp_dir!(), "realinvoice_cloud_test_uploads")
+
+# The dashboard coalesces live refreshes in production; tests render straight
+# after a broadcast, so they redraw synchronously.
+config :realinvoice_cloud, :dashboard_refresh_ms, 0

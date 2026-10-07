@@ -89,7 +89,7 @@ defmodule RealinvoiceCloud.Billing.IndianStates do
   The state a GSTIN is registered in, or `nil` when it does not start with a
   known state code.
 
-      iex> RealinvoiceCloud.Billing.IndianStates.from_gstin("29AACCN5678K1Z3")
+      iex> RealinvoiceCloud.Billing.IndianStates.from_gstin("29AACCN5678K1ZS")
       "Karnataka"
   """
   def from_gstin(gstin) when is_binary(gstin) do

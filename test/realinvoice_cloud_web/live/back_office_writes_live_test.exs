@@ -73,12 +73,15 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
 
       assert [invoice] = Billing.list_invoices()
       assert path == "/invoices/#{invoice.id}"
-      assert invoice.invoice_no == "RI-#{Date.utc_today().year}-0001"
+
+      assert invoice.invoice_no ==
+               "RI/#{RealinvoiceCloud.Billing.FinancialYear.label(Date.utc_today())}/0001"
+
       assert invoice.store_node_id == "CLOUD"
       assert Decimal.equal?(invoice.grand_total, Decimal.new("2360.00"))
 
       {:ok, _show, html} = live(conn, path)
-      assert html =~ "RI-#{Date.utc_today().year}-0001"
+      assert html =~ "RI/#{RealinvoiceCloud.Billing.FinancialYear.label(Date.utc_today())}/0001"
       assert html =~ "24-port PoE Switch"
     end
 
@@ -174,7 +177,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
       form_lv |> form("#invoice-form") |> render_submit()
 
       html = render(list)
-      assert html =~ "RI-#{Date.utc_today().year}-0001"
+      assert html =~ "RI/#{RealinvoiceCloud.Billing.FinancialYear.label(Date.utc_today())}/0001"
       assert html =~ "CLOUD"
     end
   end
@@ -186,7 +189,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
       params = %{
         "customer" => %{
           "name" => "Karpagam Traders",
-          "gstin" => "33AABCV1234M1Z7",
+          "gstin" => "33AABCV1234M1ZG",
           "place_of_supply" => "Tamil Nadu",
           "mobile" => "+91 98400 11223"
         }
@@ -201,7 +204,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
 
       {:ok, _show, html} = live(conn, path)
       assert html =~ "Karpagam Traders"
-      assert html =~ "33AABCV1234M1Z7"
+      assert html =~ "33AABCV1234M1ZG"
       assert html =~ "Nothing billed yet"
     end
 

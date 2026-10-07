@@ -42,6 +42,7 @@ defmodule RealinvoiceCloud.Billing do
   alias Phoenix.PubSub
   alias RealinvoiceCloud.Billing.CreditNote
   alias RealinvoiceCloud.Billing.Customer
+  alias RealinvoiceCloud.Billing.FinancialYear
   alias RealinvoiceCloud.Billing.Gst
   alias RealinvoiceCloud.Billing.Invoice
   alias RealinvoiceCloud.Billing.InvoiceLine
@@ -202,7 +203,12 @@ defmodule RealinvoiceCloud.Billing do
   """
   def update_invoice(%Invoice{id: id}, attrs) do
     attrs = Map.new(attrs, fn {key, value} -> {to_string(key), value} end)
-    attrs = Map.take(attrs, ~w(date customer_id payment_type due_date reference_no notes lines))
+
+    attrs =
+      Map.take(
+        attrs,
+        ~w(date customer_id payment_type due_date reference_no notes reverse_charge lines)
+      )
 
     result =
       Repo.transaction(fn ->
@@ -241,20 +247,26 @@ defmodule RealinvoiceCloud.Billing do
     customer = fetch_customer(Map.get(attrs, "customer_id", invoice.customer_id))
     totals = Gst.totals(lines, customer && customer.place_of_supply)
 
+    hsn_by_item = hsn_by_item(lines)
+
     priced =
       Enum.zip(lines, totals.lines)
       |> Enum.map(fn {line, amounts} ->
+        item_id = Map.get(line, :item_id) || Map.get(line, "item_id")
+
         amounts
         |> Map.take([:qty, :rate, :tax_rate, :discount, :line_total])
         |> Map.merge(Map.take(line, [:id]))
-        |> Map.put(:item_id, Map.get(line, :item_id) || Map.get(line, "item_id"))
+        |> Map.put(:item_id, item_id)
+        |> Map.put(:hsn_sac, line_hsn(line, hsn_by_item, item_id))
       end)
 
     attrs
     |> Map.merge(
-      Map.new(Map.take(totals, [:subtotal, :cgst, :sgst, :igst, :grand_total]), fn {k, v} ->
-        {to_string(k), v}
-      end)
+      Map.new(
+        Map.take(totals, [:subtotal, :cgst, :sgst, :igst, :round_off, :grand_total]),
+        fn {k, v} -> {to_string(k), v} end
+      )
     )
     |> Map.put("lines", priced)
   end
@@ -324,13 +336,19 @@ defmodule RealinvoiceCloud.Billing do
     customer = fetch_customer(Map.get(attrs, "customer_id"))
 
     totals = Gst.totals(lines, customer && customer.place_of_supply)
+    hsn_by_item = hsn_by_item(lines)
 
     priced_lines =
       lines
       |> Enum.zip(totals.lines)
       |> Enum.map(fn {line, priced} ->
+        item_id = Map.get(line, :item_id) || Map.get(line, "item_id")
+
         %{
-          item_id: Map.get(line, :item_id) || Map.get(line, "item_id"),
+          item_id: item_id,
+          # Copied from the item now, so re-classifying it later never
+          # rewrites this invoice.
+          hsn_sac: line_hsn(line, hsn_by_item, item_id),
           qty: priced.qty,
           rate: priced.rate,
           tax_rate: priced.tax_rate,
@@ -353,7 +371,9 @@ defmodule RealinvoiceCloud.Billing do
         cgst: totals.cgst,
         sgst: totals.sgst,
         igst: totals.igst,
+        round_off: totals.round_off,
         grand_total: totals.grand_total,
+        reverse_charge: truthy?(Map.get(attrs, "reverse_charge")),
         lines: priced_lines
       },
       2
@@ -387,19 +407,51 @@ defmodule RealinvoiceCloud.Billing do
     end
   end
 
+  # HSN codes for the items a set of lines refers to, in one query.
+  defp hsn_by_item(lines) do
+    ids =
+      lines
+      |> Enum.map(&(Map.get(&1, :item_id) || Map.get(&1, "item_id")))
+      |> Enum.reject(&(&1 in [nil, ""]))
+      |> Enum.uniq()
+
+    Item
+    |> where([i], i.id in ^ids)
+    |> select([i], {i.id, i.hsn_sac})
+    |> Repo.all()
+    |> Map.new(fn {id, hsn} -> {to_string(id), hsn} end)
+  rescue
+    # An id the form sent that is not an integer: no HSN to find, and the
+    # changeset will report the bad item itself.
+    Ecto.Query.CastError -> %{}
+  end
+
+  # A line already carrying a code keeps it; otherwise the item's is copied.
+  defp line_hsn(line, hsn_by_item, item_id) do
+    case Map.get(line, :hsn_sac) || Map.get(line, "hsn_sac") do
+      code when is_binary(code) and code != "" -> code
+      _none -> Map.get(hsn_by_item, to_string(item_id))
+    end
+  end
+
+  defp truthy?(value), do: value in [true, "true", "on", "1"]
+
   defp taken_number?(changeset) do
     Enum.any?(changeset.errors, fn {field, _} -> field in [:invoice_no, :store_node_id] end)
   end
 
   @doc """
-  The next invoice number in a desk's own series, e.g. `RI-2026-0004`.
+  The next invoice number in a desk's own series, e.g. `RI/26-27/0004`.
 
-  Per desk and per year: each desk numbers its own invoices and they all start
-  again at 0001. Only numbers already in that year's series are considered, so a
-  desk that synced a differently shaped number cannot derail the count.
+  Per desk and per **financial year** (April–March): Rule 46(b) of the CGST
+  Rules asks for a consecutive serial number of at most 16 characters, unique
+  for a financial year — so the series restarts at 0001 every 1 April, not
+  every 1 January. Only numbers already in that year's series are considered,
+  so a desk that synced a differently shaped number (or the older
+  calendar-year `RI-2026-0001` series) cannot derail the count.
   """
   def next_invoice_no(store_node_id, date \\ Date.utc_today()) do
-    prefix = "RI-#{date.year}-"
+    prefix = "RI/#{FinancialYear.label(date)}/"
 
     last =
       Invoice
@@ -587,10 +639,11 @@ defmodule RealinvoiceCloud.Billing do
   end
 
   @doc """
-  A changeset for the customer form.
+  A changeset for the customer form — the office's stricter checks, so a
+  mistyped GSTIN check digit shows while typing rather than on save.
   """
   def change_customer(customer \\ %Customer{}, attrs \\ %{}) do
-    Customer.changeset(customer, attrs)
+    Customer.office_changeset(customer, attrs)
   end
 
   @doc """
@@ -607,7 +660,7 @@ defmodule RealinvoiceCloud.Billing do
       |> Map.put("created_by", created_by)
 
     %Customer{}
-    |> Customer.changeset(attrs)
+    |> Customer.office_changeset(attrs)
     |> Repo.insert()
   end
 
@@ -625,7 +678,7 @@ defmodule RealinvoiceCloud.Billing do
       |> Map.drop(["store_node_id", "created_by"])
 
     customer
-    |> Customer.changeset(attrs)
+    |> Customer.office_changeset(attrs)
     |> Repo.update()
   end
 
@@ -695,7 +748,21 @@ defmodule RealinvoiceCloud.Billing do
 
     %Item{}
     |> Item.changeset(attrs)
+    |> require_hsn()
     |> Repo.insert()
+  end
+
+  # Rule 46 requires the HSN/SAC on a tax invoice, so the office cannot add an
+  # item it would then be unable to bill lawfully. A desk's items are the
+  # desk's, and are not held to it here.
+  defp require_hsn(%Ecto.Changeset{} = changeset) do
+    if Ecto.Changeset.get_field(changeset, :store_node_id) == @cloud_desk do
+      Ecto.Changeset.validate_required(changeset, [:hsn_sac],
+        message: "is required on a tax invoice"
+      )
+    else
+      changeset
+    end
   end
 
   @doc """
@@ -711,6 +778,7 @@ defmodule RealinvoiceCloud.Billing do
 
     item
     |> Item.changeset(attrs)
+    |> require_hsn()
     |> Repo.update()
   end
 
@@ -892,6 +960,274 @@ defmodule RealinvoiceCloud.Billing do
     }
   end
 
+  @dashboard_ranges [:today, :d7, :d30, :d90, :fy]
+
+  @doc """
+  The periods the dashboard can be viewed over.
+  """
+  def dashboard_ranges, do: @dashboard_ranges
+
+  @doc """
+  The first and last day of a dashboard period ending `today`.
+
+  `:fy` runs from 1 April — the Indian financial year — not 1 January.
+  """
+  def dashboard_period(range, today \\ Date.utc_today())
+  def dashboard_period(:today, today), do: {today, today}
+  def dashboard_period(:d7, today), do: {Date.add(today, -6), today}
+  def dashboard_period(:d30, today), do: {Date.add(today, -29), today}
+  def dashboard_period(:d90, today), do: {Date.add(today, -89), today}
+  def dashboard_period(:fy, today), do: {FinancialYear.start_of(today), today}
+
+  @doc """
+  Everything the analytics dashboard draws, for one period.
+
+  Every revenue figure is **net of credit notes**, each credit counted on its
+  own date (see `dashboard_metrics/1`), with the gross and credited parts kept
+  alongside. The previous period of the same length comes back too, so the
+  page can say whether things are up or down.
+
+  The daily series covers at least the last 14 days even when the period is a
+  single day, so "Today" still has a trend to sit against.
+  """
+  def dashboard_analytics(range \\ :d30, today \\ Date.utc_today())
+      when range in @dashboard_ranges do
+    {from, to} = dashboard_period(range, today)
+    days = Date.diff(to, from) + 1
+    previous_to = Date.add(from, -1)
+    previous_from = Date.add(from, -days)
+    series_from = Enum.min([from, Date.add(to, -13)], Date)
+
+    %{
+      range: range,
+      from: from,
+      to: to,
+      series: daily_series(series_from, to),
+      totals: totals_between(from, to),
+      previous: totals_between(previous_from, previous_to),
+      by_node: revenue_by_node(from, to),
+      by_payment: revenue_by_payment(from, to),
+      gst: output_tax(from, to),
+      registration: revenue_by_registration(from, to),
+      top_customers: top_customers(from, to, 5),
+      top_items: top_items(from, to, 5),
+      last_invoice_at: last_invoice_date()
+    }
+  end
+
+  # One entry per day, gaps filled with zero, so a quiet day is drawn as a
+  # quiet day rather than silently skipped.
+  defp daily_series(from, to) do
+    billed =
+      Invoice
+      |> where([i], i.date >= ^from and i.date <= ^to)
+      |> group_by([i], i.date)
+      |> select([i], {i.date, %{gross: sum(i.grand_total), count: count(i.id)}})
+      |> Repo.all()
+      |> Map.new()
+
+    credited =
+      CreditNote
+      |> where([c], c.date >= ^from and c.date <= ^to)
+      |> group_by([c], c.date)
+      |> select([c], {c.date, sum(c.grand_total)})
+      |> Repo.all()
+      |> Map.new()
+
+    for date <- Date.range(from, to) do
+      day = Map.get(billed, date, %{gross: nil, count: 0})
+      gross = to_decimal(day.gross)
+      given_back = to_decimal(Map.get(credited, date))
+
+      %{
+        date: date,
+        gross: gross,
+        credited: given_back,
+        net: Decimal.sub(gross, given_back),
+        count: day.count
+      }
+    end
+  end
+
+  # A credit is charged back to the payment mode of the invoice it corrects:
+  # a refund on a card sale comes off card takings, not off "credit notes".
+  defp revenue_by_payment(from, to) do
+    billed =
+      Invoice
+      |> where([i], i.date >= ^from and i.date <= ^to)
+      |> group_by([i], i.payment_type)
+      |> select([i], {i.payment_type, %{gross: sum(i.grand_total), count: count(i.id)}})
+      |> Repo.all()
+      |> Map.new()
+
+    credited =
+      CreditNote
+      |> join(:inner, [c], i in assoc(c, :original_invoice))
+      |> where([c], c.date >= ^from and c.date <= ^to)
+      |> group_by([_c, i], i.payment_type)
+      |> select([c, i], {i.payment_type, sum(c.grand_total)})
+      |> Repo.all()
+      |> Map.new()
+
+    net_rows(billed, credited, fn mode -> mode || "Unspecified" end)
+  end
+
+  # B2B (the customer has a GSTIN) against B2C (no GSTIN, or a counter sale) —
+  # the split every GST return is organised around.
+  defp revenue_by_registration(from, to) do
+    billed =
+      Invoice
+      |> join(:left, [i], c in assoc(i, :customer))
+      |> where([i], i.date >= ^from and i.date <= ^to)
+      |> group_by([_i, c], fragment("coalesce(?, '') <> ''", c.gstin))
+      |> select([i, c], {
+        fragment("coalesce(?, '') <> ''", c.gstin),
+        %{gross: sum(i.grand_total), count: count(i.id)}
+      })
+      |> Repo.all()
+      |> Map.new()
+
+    credited =
+      CreditNote
+      |> join(:inner, [c], i in assoc(c, :original_invoice))
+      |> join(:left, [_c, i], cu in assoc(i, :customer))
+      |> where([c], c.date >= ^from and c.date <= ^to)
+      |> group_by([_c, _i, cu], fragment("coalesce(?, '') <> ''", cu.gstin))
+      |> select([c, _i, cu], {fragment("coalesce(?, '') <> ''", cu.gstin), sum(c.grand_total)})
+      |> Repo.all()
+      |> Map.new()
+
+    net_rows(billed, credited, fn
+      true -> "B2B · registered"
+      _ -> "B2C · unregistered"
+    end)
+  end
+
+  defp net_rows(billed, credited, label) do
+    billed
+    |> Map.keys()
+    |> Enum.concat(Map.keys(credited))
+    |> Enum.uniq()
+    |> Enum.map(fn key ->
+      gross = to_decimal(get_in(billed, [key, :gross]))
+      given_back = to_decimal(Map.get(credited, key))
+
+      %{
+        label: label.(key),
+        gross: gross,
+        credited: given_back,
+        net: Decimal.sub(gross, given_back),
+        count: get_in(billed, [key, :count]) || 0
+      }
+    end)
+    |> Enum.sort_by(& &1.net, {:desc, Decimal})
+  end
+
+  # Output tax for the period: what invoices charged, less what credit notes
+  # handed back. Stored figures only — nothing is recomputed.
+  defp output_tax(from, to) do
+    charged =
+      Invoice
+      |> where([i], i.date >= ^from and i.date <= ^to)
+      |> select([i], %{cgst: sum(i.cgst), sgst: sum(i.sgst), igst: sum(i.igst)})
+      |> Repo.one()
+
+    reversed =
+      CreditNote
+      |> where([c], c.date >= ^from and c.date <= ^to)
+      |> select([c], %{cgst: sum(c.cgst), sgst: sum(c.sgst), igst: sum(c.igst)})
+      |> Repo.one()
+
+    net =
+      Map.new([:cgst, :sgst, :igst], fn key ->
+        {key, Decimal.sub(to_decimal(charged[key]), to_decimal(reversed[key]))}
+      end)
+
+    Map.put(net, :total, net.cgst |> Decimal.add(net.sgst) |> Decimal.add(net.igst))
+  end
+
+  defp top_customers(from, to, limit) do
+    billed =
+      Invoice
+      |> where([i], i.date >= ^from and i.date <= ^to)
+      |> group_by([i], i.customer_id)
+      |> select([i], {i.customer_id, %{gross: sum(i.grand_total), count: count(i.id)}})
+      |> Repo.all()
+      |> Map.new()
+
+    credited =
+      CreditNote
+      |> join(:inner, [c], i in assoc(c, :original_invoice))
+      |> where([c], c.date >= ^from and c.date <= ^to)
+      |> group_by([_c, i], i.customer_id)
+      |> select([c, i], {i.customer_id, sum(c.grand_total)})
+      |> Repo.all()
+      |> Map.new()
+
+    rows =
+      billed
+      |> net_rows(credited, & &1)
+      |> Enum.take(limit)
+
+    ids = rows |> Enum.map(& &1.label) |> Enum.reject(&is_nil/1)
+
+    names =
+      Customer
+      |> where([c], c.id in ^ids)
+      |> select([c], {c.id, c.name})
+      |> Repo.all()
+      |> Map.new()
+
+    Enum.map(rows, fn row ->
+      row
+      |> Map.put(:customer_id, row.label)
+      |> Map.put(:label, Map.get(names, row.label, "Counter sale"))
+    end)
+  end
+
+  # By taxable value (line totals, pre-tax), net of credited lines.
+  defp top_items(from, to, limit) do
+    billed =
+      InvoiceLine
+      |> join(:inner, [l], i in assoc(l, :invoice))
+      |> where([_l, i], i.date >= ^from and i.date <= ^to)
+      |> group_by([l], l.item_id)
+      |> select([l], {l.item_id, %{gross: sum(l.line_total), count: count(l.id)}})
+      |> Repo.all()
+      |> Map.new()
+
+    credited =
+      RealinvoiceCloud.Billing.CreditNoteLine
+      |> join(:inner, [l], c in assoc(l, :credit_note))
+      |> where([_l, c], c.date >= ^from and c.date <= ^to)
+      |> group_by([l], l.item_id)
+      |> select([l], {l.item_id, sum(l.line_total)})
+      |> Repo.all()
+      |> Map.new()
+
+    rows =
+      billed
+      |> net_rows(credited, & &1)
+      |> Enum.take(limit)
+
+    item_ids = rows |> Enum.map(& &1.label) |> Enum.reject(&is_nil/1)
+
+    items =
+      Item
+      |> where([i], i.id in ^item_ids)
+      |> Repo.all()
+      |> Map.new(&{&1.id, &1})
+
+    Enum.map(rows, fn row ->
+      item = Map.get(items, row.label)
+
+      row
+      |> Map.put(:item_id, row.label)
+      |> Map.put(:label, (item && (item.description || item.item_code)) || "Unknown item")
+      |> Map.put(:hsn_sac, item && item.hsn_sac)
+    end)
+  end
+
   defp totals_between(from, to) do
     gross =
       Invoice
@@ -917,10 +1253,12 @@ defmodule RealinvoiceCloud.Billing do
     }
   end
 
-  defp revenue_by_node(date) do
+  defp revenue_by_node(date), do: revenue_by_node(date, date)
+
+  defp revenue_by_node(from, to) do
     gross =
       Invoice
-      |> where([i], i.date == ^date)
+      |> where([i], i.date >= ^from and i.date <= ^to)
       |> group_by([i], i.store_node_id)
       |> select([i], %{
         node: i.store_node_id,
@@ -932,7 +1270,7 @@ defmodule RealinvoiceCloud.Billing do
 
     credited =
       CreditNote
-      |> where([c], c.date == ^date)
+      |> where([c], c.date >= ^from and c.date <= ^to)
       |> group_by([c], c.store_node_id)
       |> select([c], %{
         node: c.store_node_id,

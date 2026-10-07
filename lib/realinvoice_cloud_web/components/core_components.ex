@@ -31,7 +31,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         navigate={@edit_path}
         aria-label={"Edit #{@label}"}
         title={"Edit #{@label}"}
-        class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <.icon name="hero-pencil-square" class="size-4" />
       </.link>
@@ -40,7 +40,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         type="button"
         variant="ghost"
         size="icon"
-        class="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+        class="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
         phx-click="delete"
         phx-value-id={@record_id}
         data-confirm={@confirmation}

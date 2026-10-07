@@ -29,11 +29,11 @@ defmodule RealinvoiceCloud.BillingTest do
         Customer.changeset(%Customer{}, %{
           name: "X",
           store_node_id: "POS-01",
-          gstin: " 33aabcv1234m1z7 "
+          gstin: " 33aabcv1234m1zg "
         })
 
       assert changeset.valid?
-      assert get_change(changeset, :gstin) == "33AABCV1234M1Z7"
+      assert get_change(changeset, :gstin) == "33AABCV1234M1ZG"
     end
 
     test "a customer without a GSTIN is fine" do
@@ -311,11 +311,11 @@ defmodule RealinvoiceCloud.BillingTest do
     test "search customers by name, GSTIN and mobile" do
       customer_fixture(%{
         name: "Nandhini Traders",
-        gstin: "29AACCN5678K1Z3",
+        gstin: "29AACCN5678K1ZS",
         mobile: "9886144556"
       })
 
-      customer_fixture(%{name: "Kaveri Infotech", gstin: "33AAGCK9012P1Z9", mobile: "9003177889"})
+      customer_fixture(%{name: "Kaveri Infotech", gstin: "33AAGCK9012P1Z8", mobile: "9003177889"})
 
       assert [%{name: "Nandhini Traders"}] = Billing.list_customers(%{"q" => "nandhini"})
       assert [%{name: "Nandhini Traders"}] = Billing.list_customers(%{"q" => "29AACCN"})

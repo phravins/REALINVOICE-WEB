@@ -10,6 +10,7 @@ defmodule RealinvoiceCloud.BackOfficeWritesTest do
 
   alias RealinvoiceCloud.Billing
   alias RealinvoiceCloud.Billing.Customer
+  alias RealinvoiceCloud.Billing.FinancialYear
   alias RealinvoiceCloud.Billing.Invoice
 
   defp raise_invoice(attrs) do
@@ -95,34 +96,43 @@ defmodule RealinvoiceCloud.BackOfficeWritesTest do
       {:ok, second} = raise_invoice(%{})
       {:ok, third} = raise_invoice(%{})
 
-      year = Date.utc_today().year
+      fy = FinancialYear.label(Date.utc_today())
 
-      assert first.invoice_no == "RI-#{year}-0001"
-      assert second.invoice_no == "RI-#{year}-0002"
-      assert third.invoice_no == "RI-#{year}-0003"
+      assert first.invoice_no == "RI/#{fy}/0001"
+      assert second.invoice_no == "RI/#{fy}/0002"
+      assert third.invoice_no == "RI/#{fy}/0003"
     end
 
     test "a desk's numbering cannot collide with the office's" do
-      # POS-01 already has RI-<year>-0001; the office still starts at 0001.
-      year = Date.utc_today().year
-      invoice_fixture(%{store_node_id: "POS-01", invoice_no: "RI-#{year}-0001"})
+      # POS-01 already has RI/<fy>/0001; the office still starts at 0001.
+      fy = FinancialYear.label(Date.utc_today())
+      invoice_fixture(%{store_node_id: "POS-01", invoice_no: "RI/#{fy}/0001"})
 
       {:ok, invoice} = raise_invoice(%{})
 
-      assert invoice.invoice_no == "RI-#{year}-0001"
+      assert invoice.invoice_no == "RI/#{fy}/0001"
       assert Repo.aggregate(Invoice, :count) == 2
     end
 
-    test "numbering restarts each year" do
-      {:ok, _last_year} = raise_invoice(%{date: ~D[2025-12-31]})
-      {:ok, this_year} = raise_invoice(%{date: ~D[2026-01-01]})
+    test "numbering runs per financial year, restarting on 1 April" do
+      {:ok, december} = raise_invoice(%{date: ~D[2025-12-31]})
+      # 1 January is still FY 2025-26, so the series carries on...
+      {:ok, january} = raise_invoice(%{date: ~D[2026-01-01]})
+      {:ok, march} = raise_invoice(%{date: ~D[2026-03-31]})
+      # ...and 1 April opens FY 2026-27 at 0001.
+      {:ok, april} = raise_invoice(%{date: ~D[2026-04-01]})
 
-      assert this_year.invoice_no == "RI-2026-0001"
+      assert december.invoice_no == "RI/25-26/0001"
+      assert january.invoice_no == "RI/25-26/0002"
+      assert march.invoice_no == "RI/25-26/0003"
+      assert april.invoice_no == "RI/26-27/0001"
+      # Rule 46(b): no more than 16 characters.
+      assert String.length(april.invoice_no) <= 16
     end
 
     test "a number the office already used is skipped rather than clashing" do
       {:ok, first} = raise_invoice(%{})
-      assert first.invoice_no == "RI-#{Date.utc_today().year}-0001"
+      assert first.invoice_no == "RI/#{FinancialYear.label(Date.utc_today())}/0001"
 
       {:ok, second} = raise_invoice(%{})
       refute second.invoice_no == first.invoice_no
@@ -133,7 +143,7 @@ defmodule RealinvoiceCloud.BackOfficeWritesTest do
 
       {:ok, invoice} = raise_invoice(%{})
 
-      assert invoice.invoice_no == "RI-#{Date.utc_today().year}-0001"
+      assert invoice.invoice_no == "RI/#{FinancialYear.label(Date.utc_today())}/0001"
     end
 
     test "broadcasts like any other new invoice" do
@@ -193,19 +203,19 @@ defmodule RealinvoiceCloud.BackOfficeWritesTest do
 
   describe "next_invoice_no/2" do
     test "starts a desk's series at 0001" do
-      assert Billing.next_invoice_no("POS-09", ~D[2026-09-22]) == "RI-2026-0001"
+      assert Billing.next_invoice_no("POS-09", ~D[2026-09-22]) == "RI/26-27/0001"
     end
 
     test "counts on from the highest number that desk has used" do
-      invoice_fixture(%{store_node_id: "POS-09", invoice_no: "RI-2026-0007"})
+      invoice_fixture(%{store_node_id: "POS-09", invoice_no: "RI/26-27/0007"})
 
-      assert Billing.next_invoice_no("POS-09", ~D[2026-09-22]) == "RI-2026-0008"
+      assert Billing.next_invoice_no("POS-09", ~D[2026-09-22]) == "RI/26-27/0008"
     end
 
     test "is per desk" do
-      invoice_fixture(%{store_node_id: "POS-09", invoice_no: "RI-2026-0007"})
+      invoice_fixture(%{store_node_id: "POS-09", invoice_no: "RI/26-27/0007"})
 
-      assert Billing.next_invoice_no("POS-10", ~D[2026-09-22]) == "RI-2026-0001"
+      assert Billing.next_invoice_no("POS-10", ~D[2026-09-22]) == "RI/26-27/0001"
     end
   end
 
@@ -222,13 +232,13 @@ defmodule RealinvoiceCloud.BackOfficeWritesTest do
       {:ok, customer} =
         Billing.create_customer(%{
           "name" => "Karpagam Traders",
-          "gstin" => "33AABCV1234M1Z7",
+          "gstin" => "33AABCV1234M1ZG",
           "place_of_supply" => "Tamil Nadu",
           "mobile" => "+91 98400 11223"
         })
 
       assert customer.name == "Karpagam Traders"
-      assert customer.gstin == "33AABCV1234M1Z7"
+      assert customer.gstin == "33AABCV1234M1ZG"
       assert customer.place_of_supply == "Tamil Nadu"
     end
 

@@ -187,6 +187,20 @@ defmodule RealinvoiceCloudWeb.CustomerLive.Form do
                   </.form_control>
                   <.form_message field={@form[:mobile]} />
                 </.form_item>
+
+                <.form_item class="sm:col-span-2">
+                  <.form_label field={@form[:address]}>Billing address</.form_label>
+                  <.form_control>
+                    <.textarea
+                      field={@form[:address]}
+                      rows="3"
+                    />
+                  </.form_control>
+                  <.form_description>
+                    Printed under "Bill to" — a tax invoice must carry the recipient's address.
+                  </.form_description>
+                  <.form_message field={@form[:address]} />
+                </.form_item>
               </div>
             </section>
 
@@ -202,7 +216,7 @@ defmodule RealinvoiceCloudWeb.CustomerLive.Form do
                     <.input
                       field={@form[:gstin]}
                       type="text"
-                      placeholder="33AABCV1234M1Z7"
+                      placeholder="33AABCV1234M1ZG"
                       autocomplete="off"
                       phx-debounce="250"
                       class="uppercase"

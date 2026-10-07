@@ -95,7 +95,9 @@ defmodule RealinvoiceCloud.BillingRowActionsTest do
     assert Decimal.equal?(saved.subtotal, Decimal.new("180"))
     assert Decimal.equal?(saved.igst, Decimal.new("32.40"))
     assert Decimal.equal?(saved.cgst, 0)
-    assert Decimal.equal?(saved.grand_total, Decimal.new("212.40"))
+    # 212.40, rounded to the rupee for payment.
+    assert Decimal.equal?(saved.grand_total, Decimal.new("212.00"))
+    assert Decimal.equal?(saved.round_off, Decimal.new("-0.40"))
     assert length(saved.lines) == 1
   end
 

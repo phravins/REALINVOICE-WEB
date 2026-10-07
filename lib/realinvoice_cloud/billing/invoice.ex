@@ -19,7 +19,8 @@ defmodule RealinvoiceCloud.Billing.Invoice do
   belongs in this stage.
 
   `invoice_no` is unique per `store_node_id`, not globally: every desk numbers
-  its own invoices and they all start again at `RI-2026-0001`.
+  its own invoices. The back office's own series runs per Indian financial year
+  (`RI/26-27/0001`), as Rule 46(b) requires — see `Billing.next_invoice_no/2`.
   """
   use Ecto.Schema
 
@@ -38,6 +39,14 @@ defmodule RealinvoiceCloud.Billing.Invoice do
     field :sgst, :decimal
     field :igst, :decimal
     field :grand_total, :decimal
+
+    # What `grand_total` moved by when it was rounded to the rupee — already
+    # included in it. Zero for a desk that does not round.
+    field :round_off, :decimal, default: Decimal.new("0.00")
+
+    # Whether tax on this supply is payable by the recipient under reverse
+    # charge. Rule 46 requires the invoice to say so either way.
+    field :reverse_charge, :boolean, default: false
 
     field :payment_type, :string
     field :store_node_id, :string
@@ -86,7 +95,9 @@ defmodule RealinvoiceCloud.Billing.Invoice do
       :node_id,
       :due_date,
       :reference_no,
-      :notes | @amount_fields
+      :notes,
+      :round_off,
+      :reverse_charge | @amount_fields
     ])
     |> cast_assoc(:lines, required: true)
     |> validate_required([:invoice_no, :date, :payment_type, :store_node_id | @amount_fields])
@@ -97,6 +108,8 @@ defmodule RealinvoiceCloud.Billing.Invoice do
     |> validate_length(:notes, max: 2000)
     |> validate_due_date()
     |> validate_amounts()
+    # Rounding to the rupee never moves a total by more than 50 paise.
+    |> validate_number(:round_off, greater_than_or_equal_to: -1, less_than_or_equal_to: 1)
     |> validate_single_tax_regime()
     |> assoc_constraint(:customer)
     |> unique_constraint([:store_node_id, :invoice_no],

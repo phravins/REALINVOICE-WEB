@@ -81,7 +81,10 @@ defmodule RealinvoiceCloud.Billing.GstTest do
       # The invariant that matters: neither half is invented, and together they
       # are the tax charged.
       assert Decimal.equal?(Decimal.add(totals.cgst, totals.sgst), totals.tax_total)
-      assert Decimal.equal?(totals.grand_total, Decimal.new("118.06"))
+      # 118.06 exactly; payable rounds to the rupee and says by how much.
+      assert Decimal.equal?(Decimal.add(totals.subtotal, totals.tax_total), Decimal.new("118.06"))
+      assert Decimal.equal?(totals.grand_total, Decimal.new("118.00"))
+      assert Decimal.equal?(totals.round_off, Decimal.new("-0.06"))
     end
 
     test "several lines at different tax rates each round on their own" do
@@ -94,7 +97,67 @@ defmodule RealinvoiceCloud.Billing.GstTest do
       assert Decimal.equal?(totals.subtotal, Decimal.new("1199.99"))
       # 18.00 + 5.00 + 120.00
       assert Decimal.equal?(totals.tax_total, Decimal.new("143.00"))
-      assert Decimal.equal?(totals.grand_total, Decimal.new("1342.99"))
+      # 1342.99 rounds up to the rupee.
+      assert Decimal.equal?(totals.grand_total, Decimal.new("1343.00"))
+      assert Decimal.equal?(totals.round_off, Decimal.new("0.01"))
+    end
+
+    test "rounds the payable half up and never touches the tax" do
+      # 150.42 taxable + 27.08 tax = 177.50 exactly: half a rupee rounds up.
+      totals = Gst.totals([line("1", "150.4237", "18")], "Tamil Nadu")
+
+      assert Decimal.equal?(totals.subtotal, Decimal.new("150.42"))
+      assert Decimal.equal?(totals.tax_total, Decimal.new("27.08"))
+      assert Decimal.equal?(totals.grand_total, Decimal.new("178.00"))
+      assert Decimal.equal?(totals.round_off, Decimal.new("0.50"))
+    end
+
+    test "rounding can be switched off" do
+      Application.put_env(:realinvoice_cloud, :round_off_to_rupee, false)
+      on_exit(fn -> Application.delete_env(:realinvoice_cloud, :round_off_to_rupee) end)
+
+      totals = Gst.totals([line("1", "100.05", "18")], "Tamil Nadu")
+
+      assert Decimal.equal?(totals.grand_total, Decimal.new("118.06"))
+      assert Decimal.equal?(totals.round_off, Decimal.new("0.00"))
+    end
+  end
+
+  describe "hsn_summary/2" do
+    test "groups stored lines by HSN and rate, split CGST/SGST at home" do
+      lines = [
+        %{hsn_sac: "8517", tax_rate: Decimal.new("18"), line_total: Decimal.new("1000.00")},
+        %{hsn_sac: "8517", tax_rate: Decimal.new("18"), line_total: Decimal.new("500.00")},
+        %{hsn_sac: "9983", tax_rate: Decimal.new("12"), line_total: Decimal.new("100.05")}
+      ]
+
+      summary = Gst.hsn_summary(lines, "Tamil Nadu")
+
+      assert [goods, service] = summary.rows
+      assert goods.hsn_sac == "8517"
+      assert Decimal.equal?(goods.taxable, Decimal.new("1500.00"))
+      assert Decimal.equal?(goods.tax, Decimal.new("270.00"))
+      assert Decimal.equal?(goods.cgst, Decimal.new("135.00"))
+      assert Decimal.equal?(goods.sgst, Decimal.new("135.00"))
+      assert Decimal.equal?(service.tax, Decimal.new("12.01"))
+      assert Decimal.equal?(Decimal.add(service.cgst, service.sgst), service.tax)
+      assert Decimal.equal?(summary.tax_total, Decimal.new("282.01"))
+    end
+
+    test "is all IGST for an inter-state supply, and falls back to the item's code" do
+      lines = [
+        %{
+          hsn_sac: nil,
+          item: %{hsn_sac: "8471"},
+          tax_rate: Decimal.new("18"),
+          line_total: Decimal.new("100")
+        }
+      ]
+
+      assert %{rows: [row], intra_state?: false} = Gst.hsn_summary(lines, "Karnataka")
+      assert row.hsn_sac == "8471"
+      assert Decimal.equal?(row.igst, Decimal.new("18.00"))
+      assert Decimal.equal?(row.cgst, 0)
     end
 
     test "no lines totals to zero rather than blowing up" do

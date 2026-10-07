@@ -31,7 +31,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
     {"Custom date", "custom"}
   ]
 
-  @header_fields ~w(date customer_id payment_type terms due_date reference_no notes)
+  @header_fields ~w(date customer_id payment_type terms due_date reference_no notes reverse_charge)
 
   # Number fields in the line table: the browser's spin buttons take a third of
   # a narrow input (clipping "18000.00" to "18000.0") and nobody steps a rate by
@@ -64,7 +64,8 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
        "terms" => "0",
        "due_date" => today,
        "reference_no" => "",
-       "notes" => ""
+       "notes" => "",
+       "reverse_charge" => "false"
      })
      |> assign(:lines, [blank_line()])
      |> load_existing_invoice(invoice)
@@ -97,7 +98,8 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
       "terms" => "custom",
       "due_date" => if(invoice.due_date, do: Date.to_iso8601(invoice.due_date), else: ""),
       "reference_no" => invoice.reference_no || "",
-      "notes" => invoice.notes || ""
+      "notes" => invoice.notes || "",
+      "reverse_charge" => to_string(invoice.reverse_charge)
     })
   end
 
@@ -144,6 +146,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
       due_date: form["due_date"],
       reference_no: form["reference_no"],
       notes: form["notes"],
+      reverse_charge: form["reverse_charge"] == "true",
       created_by: created_by(socket.assigns.current_scope),
       lines: priced_lines(lines)
     }
@@ -258,6 +261,15 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
     end)
   end
 
+  defp line_item_hsn(_items, id) when id in [nil, ""], do: nil
+
+  defp line_item_hsn(items, id) do
+    case Enum.find(items, &(to_string(&1.id) == id)) do
+      %{hsn_sac: hsn} -> hsn
+      nil -> nil
+    end
+  end
+
   defp decimal_string(%Decimal{} = value), do: Decimal.to_string(value, :normal)
 
   # "18", not "18.00": a percentage reads better without trailing zeros, and it
@@ -281,7 +293,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
     totals =
       if socket.assigns.locked_lines? do
         socket.assigns.invoice
-        |> Map.take([:subtotal, :cgst, :sgst, :igst, :grand_total])
+        |> Map.take([:subtotal, :cgst, :sgst, :igst, :round_off, :grand_total])
         |> Map.put(:discount_total, Decimal.new(0))
       else
         Gst.totals(lines, place)
@@ -491,6 +503,21 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                   autocomplete="off"
                 />
               </div>
+
+              <div class="space-y-1.5">
+                <span class="text-sm font-medium">Reverse charge</span>
+                <label class="flex h-10 items-center gap-2 text-sm text-muted-foreground">
+                  <input type="hidden" name="reverse_charge" value="false" />
+                  <input
+                    id="invoice-reverse-charge"
+                    type="checkbox"
+                    name="reverse_charge"
+                    value="true"
+                    checked={@form["reverse_charge"] == "true"}
+                    class="size-4 rounded border-input accent-primary"
+                  /> Recipient pays the tax (RCM)
+                </label>
+              </div>
             </div>
 
             <p id="tax-regime" class="mt-3 text-xs text-tertiary-foreground">
@@ -568,6 +595,18 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
                           {item.description || item.item_code}
                         </option>
                       </.select_input>
+                      <p
+                        :if={line_item_hsn(@items, line.item_id)}
+                        class="mt-1 text-xs text-tertiary-foreground tabular-nums"
+                      >
+                        HSN/SAC {line_item_hsn(@items, line.item_id)}
+                      </p>
+                      <p
+                        :if={line.item_id not in [nil, ""] && !line_item_hsn(@items, line.item_id)}
+                        class="mt-1 text-xs text-destructive"
+                      >
+                        No HSN/SAC on this item — add one in Items before issuing.
+                      </p>
                     </.table_cell>
 
                     <.table_cell>
@@ -720,6 +759,19 @@ defmodule RealinvoiceCloudWeb.InvoiceLive.New do
               <dt class="text-sm text-muted-foreground">IGST</dt>
 
               <dd id="igst" class="text-sm">{money(@totals.igst)}</dd>
+            </div>
+
+            <div
+              :if={@totals[:round_off] && !Decimal.eq?(@totals.round_off, 0)}
+              class="flex items-baseline justify-between gap-6 py-3"
+            >
+              <dt class="text-sm text-muted-foreground">Round off</dt>
+
+              <dd id="round-off" class="text-sm">
+                {if Decimal.negative?(@totals.round_off), do: "−", else: "+"}{money(
+                  Decimal.abs(@totals.round_off)
+                )}
+              </dd>
             </div>
 
             <div class="flex items-baseline justify-between gap-6 py-3">

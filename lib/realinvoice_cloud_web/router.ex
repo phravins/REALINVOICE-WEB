@@ -56,6 +56,8 @@ defmodule RealinvoiceCloudWeb.Router do
     # Document exports are protected by the same staff session as the LiveViews.
     get "/invoices/:id/print", InvoiceExportController, :print
     get "/invoices/:id/download", InvoiceExportController, :download
+    # GST working papers for the CA — the same signed-in staff only.
+    get "/reports/gstr1.csv", ReportExportController, :gstr1
 
     live_session :require_authenticated_user,
       on_mount: [{RealinvoiceCloudWeb.UserAuth, :require_authenticated}] do
@@ -78,6 +80,10 @@ defmodule RealinvoiceCloudWeb.Router do
 
       # The signed-in person's own page: it shows what they have done, so it
       # needs a session like every other screen here.
+      # GSTR-1 style returns working papers. Signed-in only: it is every sale
+      # the business made, with its buyers' GSTINs.
+      live "/reports", ReportLive.Index, :index
+
       live "/profile", ProfileLive, :show
       live "/profile/edit", ProfileLive, :edit
 

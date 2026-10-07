@@ -20,15 +20,15 @@ defmodule RealinvoiceCloud.Billing.IndianStatesTest do
   end
 
   test "reads the state off a GSTIN" do
-    assert IndianStates.from_gstin("33AABCV1234M1Z7") == "Tamil Nadu"
-    assert IndianStates.from_gstin(" 29AACCN5678K1Z3 ") == "Karnataka"
+    assert IndianStates.from_gstin("33AABCV1234M1ZG") == "Tamil Nadu"
+    assert IndianStates.from_gstin(" 29AACCN5678K1ZS ") == "Karnataka"
     assert IndianStates.from_gstin("99ZZZZZ0000Z1Z0") == nil
     assert IndianStates.from_gstin("3") == nil
     assert IndianStates.from_gstin(nil) == nil
   end
 
   test "reads the PAN off a GSTIN" do
-    assert IndianStates.pan_from_gstin("33aabcv1234m1z7") == "AABCV1234M"
+    assert IndianStates.pan_from_gstin("33aabcv1234m1zg") == "AABCV1234M"
     assert IndianStates.pan_from_gstin("33AABC") == nil
   end
 

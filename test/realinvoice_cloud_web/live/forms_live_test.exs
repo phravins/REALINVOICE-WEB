@@ -24,6 +24,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
           "item_code" => "SW-24P",
           "description" => "24-port PoE Switch",
           "uom" => "Nos",
+          "hsn_sac" => "85176290",
           "rate" => "18000.00",
           "tax_rate" => "18"
         }
@@ -101,7 +102,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
       html =
         lv
         |> form("#customer-form", %{
-          "customer" => %{"name" => "Nandhini", "gstin" => "29AACCN5678K1Z3"}
+          "customer" => %{"name" => "Nandhini", "gstin" => "29AACCN5678K1ZS"}
         })
         |> render_change()
 
@@ -124,7 +125,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
       html =
         lv
         |> form("#customer-form", %{
-          "customer" => %{"place_of_supply" => "Kerala", "gstin" => "33AABCV1234M1Z7"}
+          "customer" => %{"place_of_supply" => "Kerala", "gstin" => "33AABCV1234M1ZG"}
         })
         |> render_change()
 

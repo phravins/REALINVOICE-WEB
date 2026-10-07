@@ -9,7 +9,7 @@ defmodule RealinvoiceCloud.BillingFixtures do
     attrs
     |> Enum.into(%{
       name: "Vaanavil Systems Pvt Ltd",
-      gstin: "33AABCV1234M1Z7",
+      gstin: "33AABCV1234M1ZG",
       place_of_supply: "Tamil Nadu",
       mobile: "+91 98400 11223",
       store_node_id: "POS-01"

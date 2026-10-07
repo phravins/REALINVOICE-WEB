@@ -111,48 +111,54 @@ defmodule RealinvoiceCloudWeb.NodeLive.Index do
           <.icon name="hero-plus" class="mr-1.5 size-4" /> Register new node
         </.button>
       </:actions>
-
+      
       <div class="max-w-4xl space-y-10">
         <.issued_token_panel :if={@issued_token} node={@issued_node} token={@issued_token} />
-
         <.registration_form :if={@registering?} form={@form} />
-
         <section>
           <.section_heading
             title="Registered desks"
             description="A desk can only sync while it is active. Revoking takes effect on its very next request."
           />
-
           <div :if={@nodes != []} class="overflow-x-auto">
             <.table>
               <.table_header>
                 <.table_row>
                   <.table_head class="font-normal text-tertiary-foreground">Name</.table_head>
+                  
                   <.table_head class="font-normal text-tertiary-foreground">Status</.table_head>
+                  
                   <.table_head class="font-normal text-tertiary-foreground">Last seen</.table_head>
+                  
                   <.table_head class="font-normal text-tertiary-foreground">Registered</.table_head>
+                  
                   <.table_head class="text-right font-normal text-tertiary-foreground">
                     Actions
                   </.table_head>
                 </.table_row>
               </.table_header>
+              
               <.table_body>
                 <.table_row :for={node <- @nodes}>
                   <.table_cell class="font-medium">{node.name}</.table_cell>
+                  
                   <.table_cell>
                     <.badge variant={if node.status == "active", do: "secondary", else: "outline"}>
                       {node.status}
                     </.badge>
                   </.table_cell>
+                  
                   <.table_cell class="whitespace-nowrap">
                     <span :if={node.last_seen_at}>{datetime(node.last_seen_at)}</span>
                     <span :if={is_nil(node.last_seen_at)} class="text-muted-foreground">
                       never synced
                     </span>
                   </.table_cell>
+                  
                   <.table_cell class="whitespace-nowrap text-muted-foreground">
                     {datetime(node.inserted_at)}
                   </.table_cell>
+                  
                   <.table_cell class="text-right">
                     <.button
                       :if={node.status == "active"}
@@ -164,6 +170,7 @@ defmodule RealinvoiceCloudWeb.NodeLive.Index do
                     >
                       Revoke
                     </.button>
+                    
                     <.button
                       :if={node.status == "revoked"}
                       variant="ghost"
@@ -178,7 +185,7 @@ defmodule RealinvoiceCloudWeb.NodeLive.Index do
               </.table_body>
             </.table>
           </div>
-
+          
           <.empty_state
             :if={@nodes == []}
             icon="hero-server-stack"
@@ -207,14 +214,15 @@ defmodule RealinvoiceCloudWeb.NodeLive.Index do
       <div class="flex items-start justify-between gap-4">
         <div>
           <h2 class="text-sm font-semibold">{@node.name} is registered</h2>
+          
           <p class="mt-1 text-sm text-muted-foreground">
             Copy this token into the desk's sync settings now. It is not stored and
             cannot be shown again — if it is lost, register the desk again.
           </p>
         </div>
-        <.button variant="ghost" size="sm" phx-click="dismiss_token">Done</.button>
+         <.button variant="ghost" size="sm" phx-click="dismiss_token">Done</.button>
       </div>
-
+      
       <p
         id="issued-token-value"
         class="mt-4 overflow-x-auto rounded border border-border bg-background px-3 py-2 font-mono text-sm select-all"
@@ -234,7 +242,6 @@ defmodule RealinvoiceCloudWeb.NodeLive.Index do
         title="Register a node"
         description="The name is what the desk reports as, and what its invoices are filed under — usually the till it runs on."
       />
-
       <.form
         for={@form}
         id="node-registration"
@@ -244,6 +251,7 @@ defmodule RealinvoiceCloudWeb.NodeLive.Index do
       >
         <.form_item class="min-w-64 flex-1">
           <.form_label field={@form[:name]}>Name</.form_label>
+          
           <.form_control>
             <.input
               field={@form[:name]}
@@ -253,9 +261,9 @@ defmodule RealinvoiceCloudWeb.NodeLive.Index do
               phx-mounted={JS.focus()}
             />
           </.form_control>
-          <.form_message field={@form[:name]} />
+           <.form_message field={@form[:name]} />
         </.form_item>
-
+        
         <div class="flex gap-2 pt-7">
           <.button phx-disable-with="Registering…">Register</.button>
           <.button type="button" variant="ghost" phx-click="cancel_registration">Cancel</.button>

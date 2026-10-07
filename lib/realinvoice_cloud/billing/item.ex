@@ -15,6 +15,11 @@ defmodule RealinvoiceCloud.Billing.Item do
     field :rate, :decimal
     field :tax_rate, :decimal
     field :uom, :string
+
+    # HSN (goods) or SAC (services) classification. Optional here because a desk
+    # may not send one; the back office requires it on its own items — see
+    # `RealinvoiceCloud.Billing.create_item/1`.
+    field :hsn_sac, :string
     field :store_node_id, :string
     belongs_to :node, RealinvoiceCloud.Nodes.Node
     field :client_id, :string
@@ -36,11 +41,14 @@ defmodule RealinvoiceCloud.Billing.Item do
       :rate,
       :tax_rate,
       :uom,
+      :hsn_sac,
       :store_node_id,
       :client_id,
       :node_id
     ])
+    |> update_change(:hsn_sac, &normalise_hsn/1)
     |> validate_required([:item_code, :rate, :tax_rate, :store_node_id])
+    |> validate_hsn_sac()
     |> validate_length(:item_code, max: 60)
     |> validate_length(:description, max: 255)
     |> validate_length(:uom, max: 20)
@@ -50,5 +58,25 @@ defmodule RealinvoiceCloud.Billing.Item do
       message: "already exists on this billing desk"
     )
     |> unique_constraint([:node_id, :client_id])
+  end
+
+  @hsn_format ~r/^[0-9]{4}([0-9]{2}){0,2}$/
+
+  @doc """
+  Checks an HSN/SAC code is 4, 6 or 8 digits — the lengths the GST
+  notifications allow. Shared with invoice lines, which carry a copy.
+  """
+  def validate_hsn_sac(changeset) do
+    validate_format(changeset, :hsn_sac, @hsn_format, message: "must be 4, 6 or 8 digits")
+  end
+
+  @doc false
+  def normalise_hsn(nil), do: nil
+
+  def normalise_hsn(code) when is_binary(code) do
+    case String.replace(code, ~r/\s+/, "") do
+      "" -> nil
+      trimmed -> trimmed
+    end
   end
 end

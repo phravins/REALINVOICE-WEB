@@ -41,6 +41,49 @@ defmodule RealinvoiceCloudWeb.Format do
   def money(amount) when is_integer(amount), do: amount |> Decimal.new() |> money()
 
   @doc """
+  An amount in the units Indians read figures in — thousand, lakh, crore — for
+  chart axes and tight spaces. Never for a document: use `money/1` there.
+
+      iex> money_short(Decimal.new("192318.76"))
+      "₹1.92L"
+
+      iex> money_short(Decimal.new("45000000"))
+      "₹4.5Cr"
+
+      iex> money_short(Decimal.new("950"))
+      "₹950"
+  """
+  def money_short(nil), do: "—"
+  def money_short(amount) when is_integer(amount), do: money_short(Decimal.new(amount))
+  def money_short(amount) when is_float(amount), do: money_short(Decimal.from_float(amount))
+
+  def money_short(%Decimal{} = amount) do
+    sign = if Decimal.negative?(amount), do: "-", else: ""
+    abs = Decimal.abs(amount)
+
+    body =
+      cond do
+        Decimal.compare(abs, 10_000_000) != :lt -> scaled(abs, 10_000_000, "Cr")
+        Decimal.compare(abs, 100_000) != :lt -> scaled(abs, 100_000, "L")
+        Decimal.compare(abs, 1_000) != :lt -> scaled(abs, 1_000, "K")
+        true -> abs |> Decimal.round(0) |> Decimal.to_string(:normal)
+      end
+
+    "#{sign}₹#{body}"
+  end
+
+  defp scaled(amount, unit, suffix) do
+    value = Decimal.div(amount, unit)
+    places = if Decimal.compare(value, 100) == :lt, do: 2, else: 0
+
+    value
+    |> Decimal.round(places)
+    |> Decimal.normalize()
+    |> Decimal.to_string(:normal)
+    |> Kernel.<>(suffix)
+  end
+
+  @doc """
   Formats a quantity without trailing zeros: `2`, not `2.000`.
   """
   def qty(nil), do: "—"

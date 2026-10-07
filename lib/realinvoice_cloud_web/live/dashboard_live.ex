@@ -1,53 +1,86 @@
 defmodule RealinvoiceCloudWeb.DashboardLive do
   @moduledoc """
-  The back office landing page: today's trading across every billing desk.
+  The back office landing page: live trading analytics across every billing desk.
 
   Revenue here is **net of credit notes** — what the business kept, not what it
   billed. The gross figure and what was credited are shown alongside whenever
   anything has been credited, so the netting is visible rather than silent.
+
+  The page is live: every invoice, edit, deletion or credit note broadcast on
+  the billing topic redraws it. A sync batch can broadcast hundreds of rows in a
+  second, so refreshes are coalesced — the first message schedules one reload
+  shortly after, and the rest ride along with it.
   """
   use RealinvoiceCloudWeb, :live_view
 
+  import RealinvoiceCloudWeb.Charts
+
   alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Billing.FinancialYear
+
+  # Configurable so the tests can redraw synchronously (0 = no coalescing).
+  defp refresh_after_ms, do: Application.get_env(:realinvoice_cloud, :dashboard_refresh_ms, 500)
+
+  @ranges [
+    {"today", :today, "Today"},
+    {"7d", :d7, "7 days"},
+    {"30d", :d30, "30 days"},
+    {"90d", :d90, "90 days"},
+    {"fy", :fy, "This FY"}
+  ]
 
   @impl true
   def mount(_params, _session, socket) do
-    # New invoices change every number on this page, so recompute on broadcast.
     if connected?(socket), do: Billing.subscribe()
 
     {:ok,
      socket
      |> assign(:page_title, "Dashboard")
-     |> load_metrics()}
+     |> assign(:ranges, @ranges)
+     |> assign(:refresh_pending?, false)}
   end
 
   @impl true
-  def handle_info({event, _invoice}, socket) when event in [:invoice_updated, :invoice_deleted] do
-    {:noreply, load_metrics(socket)}
+  def handle_params(params, _uri, socket) do
+    {key, range, _label} =
+      Enum.find(@ranges, Enum.at(@ranges, 2), fn {key, _, _} -> key == params["range"] end)
+
+    {:noreply,
+     socket
+     |> assign(:range_key, key)
+     |> assign(:range, range)
+     |> load()}
   end
 
-  def handle_info({:invoice_created, _invoice}, socket) do
-    {:noreply, load_metrics(socket)}
+  @impl true
+  def handle_info(:refresh, socket) do
+    {:noreply, socket |> assign(:refresh_pending?, false) |> load()}
   end
 
-  # A credit note moves every figure on this page too.
-  def handle_info({:credit_note_created, _credit_note}, socket) do
-    {:noreply, load_metrics(socket)}
+  def handle_info({event, _record}, socket)
+      when event in [:invoice_created, :invoice_updated, :invoice_deleted, :credit_note_created] do
+    cond do
+      socket.assigns.refresh_pending? ->
+        {:noreply, socket}
+
+      refresh_after_ms() == 0 ->
+        {:noreply, load(socket)}
+
+      true ->
+        Process.send_after(self(), :refresh, refresh_after_ms())
+        {:noreply, assign(socket, :refresh_pending?, true)}
+    end
   end
 
-  defp load_metrics(socket) do
-    metrics = Billing.dashboard_metrics()
+  defp load(socket) do
+    today = Date.utc_today()
+    data = Billing.dashboard_analytics(socket.assigns.range, today)
 
     socket
-    |> assign(:metrics, metrics)
+    |> assign(:data, data)
+    |> assign(:today, today)
     |> assign(:any_invoices?, Billing.any_invoices?())
-    |> assign(:busiest, busiest_node(metrics.by_node))
-  end
-
-  defp busiest_node([]), do: nil
-
-  defp busiest_node(by_node) do
-    Enum.max_by(by_node, & &1.revenue, Decimal)
+    |> assign(:updated_at, Time.utc_now() |> Time.truncate(:second))
   end
 
   @impl true
@@ -58,82 +91,180 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
       current_scope={@current_scope}
       active={:dashboard}
       title="Dashboard"
-      subtitle={"Trading as of #{date(@metrics.date)}"}
+      subtitle={"#{period_label(@data)} · #{FinancialYear.name(@today)}"}
     >
-      <div :if={@any_invoices?} class="space-y-10">
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <.stat_card
-            label="Revenue today"
-            value={money(@metrics.today.revenue)}
-            hint={revenue_hint(@metrics.today)}
+      <div :if={@any_invoices?} class="space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <nav
+            id="range-tabs"
+            aria-label="Period"
+            class="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
+          >
+            <.link
+              :for={{key, _range, label} <- @ranges}
+              id={"range-#{key}"}
+              patch={~p"/?#{[range: key]}"}
+              aria-current={@range_key == key && "page"}
+              data-active={to_string(@range_key == key)}
+              class={[
+                "rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground",
+                "data-[active=true]:bg-background data-[active=true]:font-medium",
+                "data-[active=true]:text-foreground data-[active=true]:shadow-sm"
+              ]}
+            >
+              {label}
+            </.link>
+          </nav>
+
+          <p id="live-status" class="flex items-center gap-2 text-xs text-tertiary-foreground">
+            <span class="live-dot size-2 rounded-full bg-chart-3" aria-hidden="true" />
+            Live · updated {Calendar.strftime(@updated_at, "%H:%M:%S")} UTC
+          </p>
+        </div>
+
+        <%!-- KPI row --%>
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <.kpi
+            id="kpi-revenue"
+            label="Net revenue"
+            value={money(@data.totals.revenue)}
+            delta={delta(@data.totals.revenue, @data.previous.revenue)}
+            hint={revenue_hint(@data.totals)}
+          >
+            <.sparkline values={Enum.map(@data.series, & &1.net)} />
+          </.kpi>
+          <.kpi
+            id="kpi-invoices"
+            label="Invoices"
+            value={to_string(@data.totals.count)}
+            delta={delta(@data.totals.count, @data.previous.count)}
+            hint={"avg ticket #{average(@data.totals)}"}
+          >
+            <.sparkline values={Enum.map(@data.series, & &1.count)} />
+          </.kpi>
+          <.kpi
+            id="kpi-gst"
+            label="GST collected (net)"
+            value={money(@data.gst.total)}
+            hint={gst_hint(@data.gst)}
           />
-          <.stat_card
-            label="Invoices today"
-            value={to_string(@metrics.today.count)}
-            hint={"from #{length(@metrics.by_node)} #{pluralise(length(@metrics.by_node), "desk")}"}
-          />
-          <.stat_card
-            label="Revenue this month"
-            value={money(@metrics.month.revenue)}
-            hint={revenue_hint(@metrics.month)}
-          />
-          <.stat_card
-            label="Busiest desk today"
-            value={(@busiest && @busiest.node) || "—"}
-            hint={(@busiest && money(@busiest.revenue)) || "no sales yet today"}
+          <.kpi
+            id="kpi-credits"
+            label="Credits issued"
+            value={money(@data.totals.credited)}
+            hint={"#{@data.totals.credit_note_count} #{pluralise(@data.totals.credit_note_count, "credit note")} · #{credit_rate(@data.totals)} of billing"}
           />
         </div>
 
-        <section>
-          <.section_heading
-            title="Revenue by node, today"
-            description="Which billing desk took the money."
-          />
-          <div :if={@metrics.by_node != []} class="space-y-3">
-            <div :for={row <- @metrics.by_node} class="space-y-1.5">
-              <div class="flex items-baseline justify-between gap-4 text-sm">
-                <span class="font-medium">{row.node}</span>
-                <span class="text-muted-foreground">
-                  {money(row.revenue)}
-                  <span class="ml-2">
-                    {row.count} {pluralise(row.count, "invoice")}
-                  </span>
+        <%!-- Revenue trend --%>
+        <.panel
+          title="Daily net revenue"
+          description={"#{date(hd(@data.series).date)} – #{date(List.last(@data.series).date)} · hover a day for its figures; the pale column is what was billed before credits"}
+        >
+          <.column_chart id="revenue-chart" points={@data.series} />
+        </.panel>
 
-                  <span :if={credited?(row)} class="ml-2">
-                    less {money(row.credited)} credited
-                  </span>
-                </span>
-              </div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <.panel title="Revenue by desk" description="Which billing desk took the money.">
+            <.hbar_list
+              id="desk-chart"
+              rows={
+                Enum.map(@data.by_node, fn row ->
+                  %{
+                    label: row.node,
+                    net: row.revenue,
+                    meta: "#{row.count} #{pluralise(row.count, "invoice")}",
+                    href:
+                      ~p"/invoices?#{[node: row.node, from: Date.to_iso8601(@data.from), to: Date.to_iso8601(@data.to)]}"
+                  }
+                end)
+              }
+            />
+          </.panel>
 
-              <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  class="h-full rounded-full bg-primary"
-                  style={"width: #{share_of_total(row.revenue, @metrics.today.gross_revenue)}%"}
-                />
-              </div>
-            </div>
-          </div>
+          <.panel
+            title="Payment modes"
+            description="Credits come off the mode of the invoice they correct."
+          >
+            <.donut
+              id="payment-chart"
+              rows={@data.by_payment}
+              center_value={money_short(@data.totals.revenue)}
+              center_label="net"
+            />
+          </.panel>
 
-          <p :if={@metrics.by_node == []} class="text-sm text-muted-foreground">
-            No desk has billed anything today. The most recent invoice is dated {date(
-              @metrics.last_invoice_at
-            )}.
-          </p>
-        </section>
+          <.panel
+            title="Output GST"
+            description="Tax charged on invoices, less tax reversed by credit notes."
+          >
+            <.stacked_bar
+              id="gst-chart"
+              parts={[
+                {"CGST", @data.gst.cgst},
+                {"SGST / UTGST", @data.gst.sgst},
+                {"IGST", @data.gst.igst}
+              ]}
+            />
+          </.panel>
+
+          <.panel
+            title="B2B vs B2C"
+            description="Registered (GSTIN) against unregistered buyers — how GSTR-1 splits your sales."
+          >
+            <.donut
+              id="registration-chart"
+              rows={@data.registration}
+              center_value={b2b_share(@data.registration)}
+              center_label="B2B"
+            />
+          </.panel>
+
+          <.panel title="Top customers" description="By net billing in this period.">
+            <.hbar_list
+              id="top-customers"
+              rows={
+                Enum.map(@data.top_customers, fn row ->
+                  %{
+                    label: row.label,
+                    net: row.net,
+                    meta: "#{row.count} #{pluralise(row.count, "invoice")}",
+                    href: row.customer_id && ~p"/customers/#{row.customer_id}"
+                  }
+                end)
+              }
+            />
+          </.panel>
+
+          <.panel
+            title="Top items"
+            description="By taxable value (before GST), after credit-note lines."
+          >
+            <.hbar_list
+              id="top-items"
+              rows={
+                Enum.map(@data.top_items, fn row ->
+                  %{label: row.label, net: row.net, meta: row.hsn_sac && "HSN #{row.hsn_sac}"}
+                end)
+              }
+            />
+          </.panel>
+        </div>
 
         <section>
           <.section_heading title="Shortcuts" />
           <div class="flex flex-wrap gap-2">
             <.link navigate={
-              ~p"/invoices?#{[from: Date.to_iso8601(@metrics.date), to: Date.to_iso8601(@metrics.date)]}"
+              ~p"/invoices?#{[from: Date.to_iso8601(@today), to: Date.to_iso8601(@today)]}"
             }>
               <.button variant="outline" size="sm">Today's invoices</.button>
             </.link>
-
-            <.link navigate={~p"/invoices"}>
-              <.button variant="outline" size="sm">All invoices</.button>
+            <.link navigate={~p"/invoices/new"}>
+              <.button variant="outline" size="sm">New invoice</.button>
             </.link>
-
+            <.link navigate={~p"/reports"}>
+              <.button variant="outline" size="sm">GST reports</.button>
+            </.link>
             <.link navigate={~p"/customers"}>
               <.button variant="outline" size="sm">Customers</.button>
             </.link>
@@ -154,60 +285,128 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
     """
   end
 
+  attr :id, :string, required: true
   attr :label, :string, required: true
   attr :value, :string, required: true
   attr :hint, :string, default: nil
+  attr :delta, :any, default: nil
+  slot :inner_block
 
-  defp stat_card(assigns) do
+  defp kpi(assigns) do
     ~H"""
-    <.card class="shadow-none">
-      <.card_content class="p-5">
+    <div id={@id} class="flex flex-col rounded-lg border border-border bg-card p-4">
+      <div class="flex items-start justify-between gap-2">
         <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
-
-        <p class="mt-2 text-xl font-semibold tabular-nums">{@value}</p>
-
-        <p :if={@hint} class="mt-1 text-xs text-tertiary-foreground">{@hint}</p>
-      </.card_content>
-    </.card>
+        <span
+          :if={@delta}
+          class={[
+            "inline-flex items-center gap-0.5 rounded px-1.5 text-2xs font-medium tabular-nums",
+            elem(@delta, 0) == :up && "bg-chart-3/10 text-foreground",
+            elem(@delta, 0) == :down && "bg-destructive/10 text-destructive",
+            elem(@delta, 0) == :flat && "bg-muted text-muted-foreground"
+          ]}
+          title="Against the previous period of the same length"
+        >
+          <.icon :if={elem(@delta, 0) == :up} name="hero-arrow-up-right" class="size-3" />
+          <.icon :if={elem(@delta, 0) == :down} name="hero-arrow-down-right" class="size-3" />
+          {elem(@delta, 1)}
+        </span>
+      </div>
+      <p class="mt-1.5 text-xl font-semibold tabular-nums">{@value}</p>
+      <p :if={@hint} class="mt-0.5 text-xs text-tertiary-foreground">{@hint}</p>
+      <div :if={@inner_block != []} class="mt-3">{render_slot(@inner_block)}</div>
+    </div>
     """
   end
+
+  attr :title, :string, required: true
+  attr :description, :string, default: nil
+  slot :inner_block, required: true
+
+  defp panel(assigns) do
+    ~H"""
+    <section class="rounded-lg border border-border bg-card p-4 sm:p-5">
+      <header class="mb-4">
+        <h2 class="text-sm font-medium">{@title}</h2>
+        <p :if={@description} class="text-xs text-tertiary-foreground">{@description}</p>
+      </header>
+      {render_slot(@inner_block)}
+    </section>
+    """
+  end
+
+  defp period_label(%{range: :today, to: to}), do: "Trading on #{date(to)}"
+  defp period_label(%{range: :fy, from: from, to: to}), do: "#{date(from)} – #{date(to)}"
+  defp period_label(%{from: from, to: to}), do: "#{date(from)} – #{date(to)}"
 
   defp pluralise(1, word), do: word
   defp pluralise(_count, word), do: word <> "s"
 
   defp credited?(%{credited: credited}), do: Decimal.gt?(credited, 0)
 
-  # Only mentions credits when there are some — an untouched day should not be
-  # cluttered with "less ₹0.00 credited".
+  # Only mentions credits when there are some — an untouched period should not
+  # be cluttered with "less ₹0.00 credited".
   defp revenue_hint(totals) do
-    base = "across #{totals.count} #{pluralise(totals.count, "invoice")}"
-
     if credited?(totals) do
-      base <>
-        " · #{money(totals.gross_revenue)} billed less #{money(totals.credited)} credited"
+      "#{money(totals.gross_revenue)} billed less #{money(totals.credited)} credited"
     else
-      base
+      "across #{totals.count} #{pluralise(totals.count, "invoice")}"
     end
   end
 
-  # Bar width as a percentage of the day's takings. Guards against a zero total,
-  # which would otherwise be a division by zero on a day with no sales.
-  defp share_of_total(_revenue, total) when total in [nil, 0], do: 0
+  defp gst_hint(gst) do
+    if Decimal.gt?(gst.igst, 0),
+      do:
+        "#{money_short(Decimal.add(gst.cgst, gst.sgst))} intra · #{money_short(gst.igst)} inter-state",
+      else: "all intra-state (CGST + SGST)"
+  end
 
-  defp share_of_total(revenue, %Decimal{} = total) do
-    if Decimal.eq?(total, 0) do
-      0
+  defp average(%{count: 0}), do: "—"
+  defp average(%{revenue: revenue, count: count}), do: money(Decimal.div(revenue, count))
+
+  defp credit_rate(%{gross_revenue: gross, credited: credited}) do
+    if Decimal.gt?(gross, 0) do
+      "#{credited |> Decimal.div(gross) |> Decimal.mult(100) |> Decimal.round(1) |> Decimal.to_string(:normal)}%"
     else
-      # Clamped: a desk that credited more than it billed has negative net
-      # revenue, and a negative width is not a bar.
-      revenue
-      |> Decimal.div(total)
-      |> Decimal.mult(100)
-      |> Decimal.round(1)
-      |> Decimal.max(Decimal.new(0))
-      |> Decimal.to_string(:normal)
+      "0%"
     end
   end
 
-  defp share_of_total(_revenue, _total), do: 0
+  defp b2b_share(rows) do
+    total = Enum.reduce(rows, Decimal.new(0), &Decimal.add(&2, Decimal.max(&1.net, 0)))
+    b2b = Enum.find(rows, &String.starts_with?(&1.label, "B2B"))
+
+    if b2b && Decimal.gt?(total, 0) do
+      "#{b2b.net |> Decimal.max(0) |> Decimal.div(total) |> Decimal.mult(100) |> Decimal.round(0) |> Decimal.to_string(:normal)}%"
+    else
+      "0%"
+    end
+  end
+
+  # {direction, "12.5%"} against the previous period, or nil when there is no
+  # previous figure to compare with (a percentage of nothing means nothing).
+  defp delta(current, previous) when is_integer(current),
+    do: delta(Decimal.new(current), Decimal.new(previous))
+
+  defp delta(%Decimal{} = current, %Decimal{} = previous) do
+    if Decimal.eq?(previous, 0) do
+      nil
+    else
+      change =
+        current
+        |> Decimal.sub(previous)
+        |> Decimal.div(Decimal.abs(previous))
+        |> Decimal.mult(100)
+        |> Decimal.round(1)
+
+      direction =
+        cond do
+          Decimal.gt?(change, 0) -> :up
+          Decimal.lt?(change, 0) -> :down
+          true -> :flat
+        end
+
+      {direction, "#{change |> Decimal.abs() |> Decimal.to_string(:normal)}%"}
+    end
+  end
 end

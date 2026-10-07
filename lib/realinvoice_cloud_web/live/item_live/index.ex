@@ -142,6 +142,8 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
 
                 <.table_head class="font-normal text-tertiary-foreground">Description</.table_head>
 
+                <.table_head class="font-normal text-tertiary-foreground">HSN/SAC</.table_head>
+
                 <.table_head class="font-normal text-tertiary-foreground">UOM</.table_head>
 
                 <.table_head class="text-right font-normal text-tertiary-foreground">
@@ -172,6 +174,17 @@ defmodule RealinvoiceCloudWeb.ItemLive.Index do
                 </.table_cell>
 
                 <.table_cell>{item.description || "—"}</.table_cell>
+
+                <.table_cell class="tabular-nums">
+                  <span :if={item.hsn_sac}>{item.hsn_sac}</span>
+                  <span
+                    :if={!item.hsn_sac}
+                    class="text-xs text-destructive"
+                    title="Rule 46 requires an HSN/SAC code on a tax invoice"
+                  >
+                    Missing
+                  </span>
+                </.table_cell>
 
                 <.table_cell>{item.uom || "—"}</.table_cell>
 

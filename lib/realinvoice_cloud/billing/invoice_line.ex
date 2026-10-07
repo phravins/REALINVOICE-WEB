@@ -27,6 +27,10 @@ defmodule RealinvoiceCloud.Billing.InvoiceLine do
     field :discount, :decimal, default: Decimal.new("0.00")
 
     field :line_total, :decimal
+
+    # The item's HSN/SAC as it stood when billed — copied, like the rate, so a
+    # later re-classification never rewrites an issued invoice.
+    field :hsn_sac, :string
     belongs_to :node, RealinvoiceCloud.Nodes.Node
     field :client_id, :string
 
@@ -48,10 +52,13 @@ defmodule RealinvoiceCloud.Billing.InvoiceLine do
       :tax_rate,
       :discount,
       :line_total,
+      :hsn_sac,
       :client_id,
       :node_id
     ])
+    |> update_change(:hsn_sac, &RealinvoiceCloud.Billing.Item.normalise_hsn/1)
     |> validate_required([:item_id, :qty, :rate, :tax_rate, :line_total])
+    |> RealinvoiceCloud.Billing.Item.validate_hsn_sac()
     |> validate_number(:qty, greater_than: 0)
     |> validate_number(:rate, greater_than_or_equal_to: 0)
     |> validate_number(:tax_rate, greater_than_or_equal_to: 0, less_than_or_equal_to: 100)
