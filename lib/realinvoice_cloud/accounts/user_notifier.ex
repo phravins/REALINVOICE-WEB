@@ -4,7 +4,6 @@ defmodule RealinvoiceCloud.Accounts.UserNotifier do
   alias RealinvoiceCloud.Mailer
   alias RealinvoiceCloud.Accounts.User
 
-  # Delivers the email using the application mailer.
   defp deliver(recipient, subject, body) do
     email =
       new()

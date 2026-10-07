@@ -17,10 +17,10 @@ defmodule RealinvoiceCloudWeb.UserLive.Confirmation do
         <h1 class="text-xl font-semibold tracking-tight">
           {if @user.confirmed_at, do: "Welcome back", else: "Confirm your account"}
         </h1>
-        
+
         <p class="mt-1.5 text-sm text-muted-foreground">{@user.email}</p>
       </div>
-      
+
       <.form
         :if={!@user.confirmed_at}
         for={@form}
@@ -40,12 +40,12 @@ defmodule RealinvoiceCloudWeb.UserLive.Confirmation do
         >
           Confirm and stay signed in
         </.button>
-        
+
         <.button variant="ghost" phx-disable-with="Confirming…" class="w-full">
           Confirm and sign in just this once
         </.button>
       </.form>
-      
+
       <.form
         :if={@user.confirmed_at}
         for={@form}
@@ -68,13 +68,13 @@ defmodule RealinvoiceCloudWeb.UserLive.Confirmation do
           >
             Keep me signed in on this device
           </.button>
-          
+
           <.button variant="ghost" phx-disable-with="Signing in…" class="w-full">
             Sign me in just this once
           </.button>
         <% end %>
       </.form>
-      
+
       <p :if={!@user.confirmed_at} class="mt-8 text-sm text-muted-foreground">
         You can set a password afterwards from Settings, and sign in with it next time.
       </p>

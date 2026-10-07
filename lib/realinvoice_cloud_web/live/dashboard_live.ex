@@ -13,10 +13,13 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
   """
   use RealinvoiceCloudWeb, :live_view
 
+  on_mount {RealinvoiceCloudWeb.UserAuth, {:require, :view_dashboard}}
+
   import RealinvoiceCloudWeb.Charts
 
-  alias RealinvoiceCloud.Billing
-  alias RealinvoiceCloud.Billing.FinancialYear
+  alias RealinvoiceCloud.Sales
+  alias RealinvoiceCloud.Analytics.Dashboard
+  alias RealinvoiceCloud.Company.FinancialYear
 
   # Configurable so the tests can redraw synchronously (0 = no coalescing).
   defp refresh_after_ms, do: Application.get_env(:realinvoice_cloud, :dashboard_refresh_ms, 500)
@@ -31,7 +34,10 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    if connected?(socket), do: Billing.subscribe()
+    if connected?(socket) do
+      Sales.subscribe()
+      RealinvoiceCloud.Purchases.subscribe()
+    end
 
     {:ok,
      socket
@@ -58,7 +64,14 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
   end
 
   def handle_info({event, _record}, socket)
-      when event in [:invoice_created, :invoice_updated, :invoice_deleted, :credit_note_created] do
+      when event in [
+             :invoice_created,
+             :invoice_updated,
+             :credit_note_created,
+             :receipt_saved,
+             :bill_saved,
+             :payment_saved
+           ] do
     cond do
       socket.assigns.refresh_pending? ->
         {:noreply, socket}
@@ -72,14 +85,17 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
     end
   end
 
+  def handle_info(_message, socket), do: {:noreply, socket}
+
   defp load(socket) do
     today = Date.utc_today()
-    data = Billing.dashboard_analytics(socket.assigns.range, today)
+    data = Dashboard.analytics(socket.assigns.range, today)
 
     socket
     |> assign(:data, data)
     |> assign(:today, today)
-    |> assign(:any_invoices?, Billing.any_invoices?())
+    |> assign(:summary, Dashboard.owner_summary(data.from, data.to, today))
+    |> assign(:any_invoices?, Sales.any_invoices?())
     |> assign(:updated_at, Time.utc_now() |> Time.truncate(:second))
   end
 
@@ -121,6 +137,66 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             Live · updated {Calendar.strftime(@updated_at, "%H:%M:%S")} UTC
           </p>
         </div>
+
+        <section id="owner-summary" aria-label="Your business at a glance">
+          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <.question
+              id="q-billed"
+              label="Money billed"
+              value={money(@summary.billed)}
+              hint="net sales after credit notes"
+            />
+            <.question
+              id="q-received"
+              label="Money received"
+              value={money(@summary.received)}
+              hint="counter sales + customer receipts"
+              href={~p"/receipts"}
+            />
+            <.question
+              id="q-pending"
+              label="Money pending"
+              value={money(@summary.pending)}
+              hint="customers owe you, today"
+              href={~p"/reports?#{[tab: "receivables"]}"}
+              tone={Decimal.gt?(@summary.pending, 0) && :attention}
+            />
+            <.question
+              id="q-to-pay"
+              label="Vendors to pay"
+              value={money(@summary.to_pay)}
+              hint={"bills received #{money_short(@summary.bills)} this period"}
+              href={~p"/reports?#{[tab: "payables"]}"}
+            />
+            <.question
+              id="q-gst-sales"
+              label="GST on sales"
+              value={money(@summary.gst_sales)}
+              hint="output tax, after credit notes"
+            />
+            <.question
+              id="q-gst-purchases"
+              label="GST on purchases"
+              value={money(@summary.gst_purchases)}
+              hint="claimable input credit"
+            />
+            <.question
+              id="q-gst-payable"
+              label="Approx GST payable"
+              value={money(@summary.gst_payable)}
+              hint="estimate, not a return"
+              href={~p"/gst"}
+              tone={:primary}
+            />
+            <.question
+              id="q-bills"
+              label="Bills received"
+              value={money(@summary.bills)}
+              hint="purchase bills this period"
+              href={~p"/bills"}
+            />
+          </div>
+        </section>
 
         <%!-- KPI row --%>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -316,6 +392,33 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
       <p :if={@hint} class="mt-0.5 text-xs text-tertiary-foreground">{@hint}</p>
       <div :if={@inner_block != []} class="mt-3">{render_slot(@inner_block)}</div>
     </div>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :value, :string, required: true
+  attr :hint, :string, default: nil
+  attr :href, :string, default: nil
+  attr :tone, :any, default: nil
+
+  defp question(assigns) do
+    ~H"""
+    <.link
+      id={@id}
+      navigate={@href}
+      class={[
+        "block rounded-lg border p-3 transition-colors",
+        @href && "hover:bg-accent/50",
+        @tone == :primary && "border-primary/40 bg-primary/5",
+        @tone == :attention && "border-chart-4/50",
+        @tone not in [:primary, :attention] && "border-border bg-card"
+      ]}
+    >
+      <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
+      <p class="mt-1 text-base font-semibold tabular-nums">{@value}</p>
+      <p :if={@hint} class="text-xs text-tertiary-foreground">{@hint}</p>
+    </.link>
     """
   end
 

@@ -11,20 +11,114 @@ defmodule RealinvoiceCloudWeb.Layouts do
   """
   use RealinvoiceCloudWeb, :html
 
-  # Embed all files in layouts/* within this module.
-  # The default root.html.heex file contains the HTML
-  # skeleton of your application, namely HTML headers
-  # and other static content.
   embed_templates "layouts/*"
 
+  alias RealinvoiceCloud.Accounts.Permissions
+
   @nav [
-    %{key: :dashboard, label: "Dashboard", path: "/", icon: "hero-squares-2x2"},
-    %{key: :invoices, label: "Invoices", path: "/invoices", icon: "hero-document-text"},
-    %{key: :customers, label: "Customers", path: "/customers", icon: "hero-users"},
-    %{key: :items, label: "Items", path: "/items", icon: "hero-cube"},
-    %{key: :reports, label: "GST reports", path: "/reports", icon: "hero-document-chart-bar"},
-    %{key: :nodes, label: "Nodes", path: "/nodes", icon: "hero-server-stack", owner_only: true},
-    %{key: :settings, label: "Settings", path: "/settings", icon: "hero-cog-6-tooth"}
+    {nil,
+     [
+       %{
+         key: :dashboard,
+         label: "Dashboard",
+         path: "/",
+         icon: "hero-squares-2x2",
+         perm: :view_dashboard
+       }
+     ]},
+    {"Sales",
+     [
+       %{
+         key: :invoices,
+         label: "Invoices",
+         path: "/invoices",
+         icon: "hero-document-text",
+         perm: :view_sales
+       },
+       %{
+         key: :receipts,
+         label: "Receipts",
+         path: "/receipts",
+         icon: "hero-banknotes",
+         perm: :view_sales
+       },
+       %{
+         key: :customers,
+         label: "Customers",
+         path: "/customers",
+         icon: "hero-users",
+         perm: :view_sales
+       }
+     ]},
+    {"Purchases",
+     [
+       %{
+         key: :bills,
+         label: "Purchase bills",
+         path: "/bills",
+         icon: "hero-inbox-arrow-down",
+         perm: :view_purchases
+       },
+       %{
+         key: :payments,
+         label: "Vendor payments",
+         path: "/payments",
+         icon: "hero-arrow-up-right",
+         perm: :view_purchases
+       },
+       %{
+         key: :vendors,
+         label: "Vendors",
+         path: "/vendors",
+         icon: "hero-building-storefront",
+         perm: :view_purchases
+       }
+     ]},
+    {"Catalogue",
+     [
+       %{
+         key: :items,
+         label: "Items & services",
+         path: "/items",
+         icon: "hero-cube",
+         perm: :view_catalogue
+       },
+       %{
+         key: :categories,
+         label: "Expense categories",
+         path: "/categories",
+         icon: "hero-tag",
+         perm: :view_purchases
+       }
+     ]},
+    {"Insights",
+     [
+       %{
+         key: :reports,
+         label: "Reports & exports",
+         path: "/reports",
+         icon: "hero-chart-bar",
+         perm: :view_reports
+       },
+       %{key: :gst, label: "GST", path: "/gst", icon: "hero-receipt-percent", perm: :view_reports}
+     ]},
+    {"Admin",
+     [
+       %{
+         key: :nodes,
+         label: "Billing desks",
+         path: "/nodes",
+         icon: "hero-server-stack",
+         perm: :manage_nodes
+       },
+       %{
+         key: :settings,
+         label: "Settings",
+         path: "/settings",
+         icon: "hero-cog-6-tooth",
+         perm: nil
+       }
+     ]}
   ]
 
   @doc """
@@ -69,31 +163,32 @@ defmodule RealinvoiceCloudWeb.Layouts do
             <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
               <.icon name="hero-receipt-percent" class="size-4" />
             </span>
-            
+
             <span class="flex flex-col group-data-[collapsible=icon]:hidden">
               <span class="text-sm font-semibold leading-tight">RealInvoice</span>
               <span class="text-xs leading-tight text-tertiary-foreground">Back office</span>
             </span>
           </.link>
         </.sidebar_header>
-        
+
         <.sidebar_content class="px-2 group-data-[collapsible=icon]:px-0">
-          <.sidebar_group>
+          <.sidebar_group :for={{heading, items} <- @nav} class="py-1">
             <div
+              :if={heading}
               data-sidebar="group-label"
               class={[
-                "flex h-8 shrink-0 items-center px-2 duration-200 ease-linear",
+                "flex h-7 shrink-0 items-center px-2 duration-200 ease-linear",
                 "text-2xs font-semibold uppercase tracking-wider text-faint-foreground",
-                "transition-[margin,opa] group-data-[collapsible=icon]:-mt-8",
+                "transition-[margin,opa] group-data-[collapsible=icon]:-mt-7",
                 "group-data-[collapsible=icon]:opacity-0"
               ]}
             >
-              Sections
+              {heading}
             </div>
-            
+
             <.sidebar_group_content>
               <.sidebar_menu>
-                <.sidebar_menu_item :for={item <- @nav}>
+                <.sidebar_menu_item :for={item <- items}>
                   <.nav_link item={item} active={@active} />
                 </.sidebar_menu_item>
               </.sidebar_menu>
@@ -101,7 +196,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
           </.sidebar_group>
         </.sidebar_content>
       </.sidebar>
-      
+
       <%!-- min-w-0 keeps the main column from being widened past the viewport
       by the scrolling mobile nav's intrinsic width. --%>
       <.sidebar_inset class="min-w-0">
@@ -111,29 +206,33 @@ defmodule RealinvoiceCloudWeb.Layouts do
           <.sidebar_trigger target="main-sidebar" class="hidden md:inline-flex" />
           <div class="min-w-0 flex-1">
             <h1 :if={@title} class="truncate text-sm font-medium">{@title}</h1>
-            
+
             <p :if={@subtitle} class="truncate text-xs text-tertiary-foreground">{@subtitle}</p>
           </div>
-          
+
           <div class="flex items-center gap-1">
             {render_slot(@actions)} <.theme_toggle /> <.account_menu current_scope={@current_scope} />
           </div>
         </header>
-         <.mobile_nav nav={@nav} active={@active} />
+        <.mobile_nav nav={@nav} active={@active} />
         <%!-- app-main scopes the compact table density in app.css. --%>
         <div class="app-main flex-1 px-4 py-6 sm:px-6">
           {render_slot(@inner_block)}
         </div>
       </.sidebar_inset>
     </.sidebar_provider>
-     <.flash_group flash={@flash} />
+    <.flash_group flash={@flash} />
     """
   end
 
-  # Managing billing desks is owner-only, so a staff user is not shown a door
-  # that bounces them.
-  defp nav_for(%{user: %{role: "owner"}}), do: @nav
-  defp nav_for(_scope), do: Enum.reject(@nav, & &1[:owner_only])
+  # Only what the role may open is shown; a door that bounces is worse than none.
+  defp nav_for(scope) do
+    @nav
+    |> Enum.map(fn {heading, items} ->
+      {heading, Enum.filter(items, &(is_nil(&1.perm) or Permissions.can?(scope, &1.perm)))}
+    end)
+    |> Enum.reject(fn {_heading, items} -> items == [] end)
+  end
 
   @doc """
   Renders the signed-out shell used by the login screens.
@@ -152,18 +251,18 @@ defmodule RealinvoiceCloudWeb.Layouts do
           <span class="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <.icon name="hero-receipt-percent" class="size-4" />
           </span>
-           <span class="text-sm font-semibold">RealInvoice</span>
+          <span class="text-sm font-semibold">RealInvoice</span>
         </div>
-         <.theme_toggle />
+        <.theme_toggle />
       </div>
-      
+
       <div class="flex flex-1 items-center justify-center px-6 pb-24">
         <div class="w-full max-w-sm">
           {render_slot(@inner_block)}
         </div>
       </div>
     </div>
-     <.flash_group flash={@flash} />
+    <.flash_group flash={@flash} />
     """
   end
 
@@ -202,7 +301,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
     ~H"""
     <nav class="flex gap-1 overflow-x-auto border-b border-border px-4 py-2 md:hidden">
       <.link
-        :for={item <- @nav}
+        :for={item <- Enum.flat_map(@nav, &elem(&1, 1))}
         navigate={item.path}
         data-active={to_string(@active == item.key)}
         class={[
@@ -228,24 +327,24 @@ defmodule RealinvoiceCloudWeb.Layouts do
         >
           <.user_avatar user={@current_scope.user} size="sm" />
         </.dropdown_menu_trigger>
-        
+
         <.dropdown_menu_content align="end" class="w-60">
           <.dropdown_menu_label class="font-normal">
             <span class="block truncate text-sm font-medium">
               {RealinvoiceCloud.Accounts.display_name(@current_scope.user)}
             </span>
-            
+
             <span class="block truncate text-xs text-muted-foreground">
               {@current_scope.user.email}
             </span>
           </.dropdown_menu_label>
-           <.dropdown_menu_separator />
+          <.dropdown_menu_separator />
           <.menu_link navigate={~p"/profile"} icon="hero-user-circle">Profile</.menu_link>
           <.menu_link navigate={~p"/settings"} icon="hero-cog-6-tooth">Settings</.menu_link>
           <.menu_link navigate={~p"/users/settings"} icon="hero-key">
             Email &amp; password
           </.menu_link>
-           <.dropdown_menu_separator />
+          <.dropdown_menu_separator />
           <.menu_link
             href={~p"/users/log-out"}
             method="delete"
@@ -319,7 +418,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
         {gettext("Attempting to reconnect")}
         <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
       </.flash>
-      
+
       <.flash
         id="server-error"
         kind={:error}

@@ -22,12 +22,15 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   attr :edit_path, :string, required: true
   attr :record_id, :integer, required: true
   attr :label, :string, required: true
-  attr :confirmation, :string, required: true
+  attr :confirmation, :string, default: nil
+  attr :editable, :boolean, default: true
+  attr :deletable, :boolean, default: true
 
   def row_actions(assigns) do
     ~H"""
     <div class="flex items-center justify-end gap-1">
       <.link
+        :if={@editable}
         navigate={@edit_path}
         aria-label={"Edit #{@label}"}
         title={"Edit #{@label}"}
@@ -37,6 +40,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       </.link>
 
       <SaladUI.Button.button
+        :if={@deletable}
         type="button"
         variant="ghost"
         size="icon"
@@ -101,6 +105,161 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <p class={["text-muted-foreground", @title && "mt-1"]}>{msg}</p>
 
       <p class="sr-only">{gettext("close")}</p>
+    </div>
+    """
+  end
+
+  @doc """
+  A list of records as a table, with one `:col` slot per column and an
+  optional `:action` slot for the row's buttons.
+
+      <.record_table id="vendors" rows={@vendors} row_id={&"vendor-\#{&1.id}"}>
+        <:col :let={v} label="Name">{v.name}</:col>
+        <:col :let={v} label="Owed" align="right">{money(v.owed)}</:col>
+      </.record_table>
+  """
+  attr :id, :string, required: true
+  attr :rows, :list, required: true
+  attr :row_id, :any, default: nil
+  attr :row_class, :any, default: nil
+
+  slot :col, required: true do
+    attr :label, :string
+    attr :align, :string
+    attr :class, :string
+  end
+
+  slot :action
+  slot :foot
+
+  def record_table(assigns) do
+    ~H"""
+    <div class="relative overflow-x-auto">
+      <SaladUI.Table.table id={@id}>
+        <SaladUI.Table.table_header>
+          <SaladUI.Table.table_row>
+            <SaladUI.Table.table_head
+              :for={col <- @col}
+              class={
+                if(col[:align] == "right",
+                  do: "text-right font-normal text-tertiary-foreground",
+                  else: "font-normal text-tertiary-foreground"
+                )
+              }
+            >
+              {col[:label]}
+            </SaladUI.Table.table_head>
+            <SaladUI.Table.table_head :if={@action != []} class="w-24">
+              <span class="sr-only">Actions</span>
+            </SaladUI.Table.table_head>
+          </SaladUI.Table.table_row>
+        </SaladUI.Table.table_header>
+        <SaladUI.Table.table_body>
+          <SaladUI.Table.table_row
+            :for={row <- @rows}
+            id={@row_id && @row_id.(row)}
+            class={@row_class && @row_class.(row)}
+          >
+            <SaladUI.Table.table_cell
+              :for={col <- @col}
+              class={
+                Enum.join(
+                  [col[:align] == "right" && "text-right whitespace-nowrap tabular-nums", col[:class]]
+                  |> Enum.filter(& &1),
+                  " "
+                )
+              }
+            >
+              {render_slot(col, row)}
+            </SaladUI.Table.table_cell>
+            <SaladUI.Table.table_cell :if={@action != []} class="text-right whitespace-nowrap">
+              {render_slot(@action, row)}
+            </SaladUI.Table.table_cell>
+          </SaladUI.Table.table_row>
+          {render_slot(@foot)}
+        </SaladUI.Table.table_body>
+      </SaladUI.Table.table>
+    </div>
+    """
+  end
+
+  @doc """
+  A labelled form field with its errors: text-like inputs, a textarea, a
+  select (pass `options` as `[{label, value}]`) or a checkbox.
+
+      <.field_row field={@form[:legal_name]} label="Legal name" />
+      <.field_row field={@form[:state]} label="State" type="select" options={@states} />
+  """
+  attr :field, Phoenix.HTML.FormField, required: true
+  attr :label, :string, required: true
+  attr :type, :string, default: "text"
+  attr :options, :list, default: []
+  attr :prompt, :string, default: nil
+  attr :hint, :string, default: nil
+  attr :class, :any, default: nil
+
+  attr :rest, :global,
+    include: ~w(placeholder maxlength min max step rows autocomplete inputmode required disabled)
+
+  def field_row(assigns) do
+    assigns =
+      assign(assigns, :errors, Enum.map(assigns.field.errors, &translate_error/1))
+
+    ~H"""
+    <div class={["space-y-1.5", @class]}>
+      <%= if @type == "checkbox" do %>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="hidden" name={@field.name} value="false" />
+          <input
+            type="checkbox"
+            id={@field.id}
+            name={@field.name}
+            value="true"
+            checked={@field.value in [true, "true"]}
+            class="size-4 rounded border-input accent-primary"
+            {@rest}
+          />
+          {@label}
+        </label>
+      <% else %>
+        <label for={@field.id} class="text-sm font-medium">{@label}</label>
+        <%= cond do %>
+          <% @type == "select" -> %>
+            <.select_input
+              id={@field.id}
+              name={@field.name}
+              value={@field.value}
+              prompt={@prompt}
+              {@rest}
+            >
+              <option
+                :for={{label, value} <- @options}
+                value={value}
+                selected={to_string(@field.value) == to_string(value)}
+              >
+                {label}
+              </option>
+            </.select_input>
+          <% @type == "textarea" -> %>
+            <textarea
+              id={@field.id}
+              name={@field.name}
+              class="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-hidden"
+              {@rest}
+            >{Phoenix.HTML.Form.normalize_value("textarea", @field.value)}</textarea>
+          <% true -> %>
+            <input
+              type={@type}
+              id={@field.id}
+              name={@field.name}
+              value={Phoenix.HTML.Form.normalize_value(@type, @field.value)}
+              class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-hidden"
+              {@rest}
+            />
+        <% end %>
+      <% end %>
+      <p :if={@hint} class="text-xs text-tertiary-foreground">{@hint}</p>
+      <p :for={error <- @errors} class="text-xs text-destructive">{error}</p>
     </div>
     """
   end
@@ -319,16 +478,6 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   Translates an error message using gettext.
   """
   def translate_error({msg, opts}) do
-    # When using gettext, we typically pass the strings we want
-    # to translate as a static argument:
-    #
-    #     # Translate the number of files with plural rules
-    #     dngettext("errors", "1 file", "%{count} files", count)
-    #
-    # However the error messages in our forms and APIs are generated
-    # dynamically, so we need to translate them by calling Gettext
-    # with our gettext backend as first argument. Translations are
-    # available in the errors.po file (as we use the "errors" domain).
     if count = opts[:count] do
       Gettext.dngettext(RealinvoiceCloudWeb.Gettext, "errors", msg, msg, count, opts)
     else

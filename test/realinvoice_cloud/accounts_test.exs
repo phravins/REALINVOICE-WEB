@@ -105,14 +105,14 @@ defmodule RealinvoiceCloud.AccountsTest do
       assert User.valid_password?(user, valid_user_password())
     end
 
-    test "defaults the role to staff" do
+    test "defaults the role to billing staff" do
       {:ok, user} =
         Accounts.create_staff_user(%{
           email: unique_user_email(),
           password: valid_user_password()
         })
 
-      assert user.role == "staff"
+      assert user.role == "billing"
     end
   end
 

@@ -7,7 +7,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
   import RealinvoiceCloud.AccountsFixtures
   import RealinvoiceCloud.BillingFixtures
 
-  alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Sales
 
   setup %{conn: conn} do
     %{conn: log_in_user(conn, user_fixture())}
@@ -283,10 +283,10 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
   end
 
   test "the broadcast contract is what the LiveView listens for" do
-    # Guards the coupling between Billing.create_invoice/1 and the LiveViews:
+    # Guards the coupling between Sales.create_invoice/1 and the LiveViews:
     # if the message shape changes, this fails rather than the live updates
     # silently going quiet.
-    Billing.subscribe()
+    Sales.subscribe()
     invoice = invoice_fixture()
     assert_receive {:invoice_created, %{id: id}}
     assert id == invoice.id

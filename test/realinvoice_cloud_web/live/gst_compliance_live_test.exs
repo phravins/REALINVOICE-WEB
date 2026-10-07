@@ -9,7 +9,8 @@ defmodule RealinvoiceCloudWeb.GstComplianceLiveTest do
   import RealinvoiceCloud.AccountsFixtures
   import RealinvoiceCloud.BillingFixtures
 
-  alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Sales
+  alias RealinvoiceCloud.Catalogue
 
   setup %{conn: conn} do
     %{conn: log_in_user(conn, user_fixture())}
@@ -24,7 +25,7 @@ defmodule RealinvoiceCloudWeb.GstComplianceLiveTest do
     end
 
     test "opens on the summary and moves between GSTR-1 tables", %{conn: conn, invoice: invoice} do
-      {:ok, lv, _html} = live(conn, ~p"/reports")
+      {:ok, lv, _html} = live(conn, ~p"/gst/gstr1")
 
       assert has_element?(lv, "#section-summary[data-active=true]")
       assert has_element?(lv, "#report-table-summary")
@@ -38,7 +39,7 @@ defmodule RealinvoiceCloudWeb.GstComplianceLiveTest do
     end
 
     test "the period filter narrows the report", %{conn: conn} do
-      {:ok, lv, _html} = live(conn, ~p"/reports")
+      {:ok, lv, _html} = live(conn, ~p"/gst/gstr1")
 
       lv
       |> form("#report-filters", %{"from" => "2020-01-01", "to" => "2020-01-31"})
@@ -50,7 +51,7 @@ defmodule RealinvoiceCloudWeb.GstComplianceLiveTest do
 
     test "exports a section as CSV", %{conn: conn, invoice: invoice} do
       today = Date.to_iso8601(Date.utc_today())
-      conn = get(conn, ~p"/reports/gstr1.csv?#{[section: "b2b", from: today, to: today]}")
+      conn = get(conn, ~p"/gst/gstr1.csv?#{[section: "b2b", from: today, to: today]}")
 
       assert response_content_type(conn, :csv)
       assert get_resp_header(conn, "content-disposition") |> hd() =~ "gstr1-b2b-all-desks"
@@ -58,8 +59,8 @@ defmodule RealinvoiceCloudWeb.GstComplianceLiveTest do
     end
 
     test "is for signed-in staff only" do
-      assert {:error, {:redirect, %{to: "/users/log-in"}}} = live(build_conn(), ~p"/reports")
-      assert build_conn() |> get(~p"/reports/gstr1.csv") |> redirected_to() == "/users/log-in"
+      assert {:error, {:redirect, %{to: "/users/log-in"}}} = live(build_conn(), ~p"/gst/gstr1")
+      assert build_conn() |> get(~p"/gst/gstr1.csv") |> redirected_to() == "/users/log-in"
     end
   end
 
@@ -68,7 +69,7 @@ defmodule RealinvoiceCloudWeb.GstComplianceLiveTest do
       customer = customer_fixture(%{address: "12 Anna Salai\nChennai 600002"})
 
       item =
-        Billing.create_item(%{
+        Catalogue.create_item(RealinvoiceCloud.AccountsFixtures.owner_scope(), %{
           item_code: "SW",
           rate: "100.05",
           tax_rate: "18",
@@ -78,7 +79,7 @@ defmodule RealinvoiceCloudWeb.GstComplianceLiveTest do
       {:ok, item} = item
 
       {:ok, invoice} =
-        Billing.create_manual_invoice(%{
+        Sales.create_manual_invoice(RealinvoiceCloud.AccountsFixtures.owner_scope(), %{
           customer_id: customer.id,
           payment_type: "Cash",
           reverse_charge: true,
@@ -132,7 +133,7 @@ defmodule RealinvoiceCloudWeb.GstComplianceLiveTest do
         |> render_submit()
 
       assert html =~ "check digit that does not match"
-      assert Billing.list_customers() == []
+      assert Sales.list_customers() == []
     end
   end
 

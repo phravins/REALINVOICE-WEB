@@ -19,7 +19,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
         <h1 class="text-xl font-semibold tracking-tight">
           {if @current_scope, do: "Confirm it's you", else: "Sign in"}
         </h1>
-        
+
         <p class="mt-1.5 text-sm text-muted-foreground">
           <%= if @current_scope do %>
             Re-enter your password to continue with sensitive changes to your account.
@@ -28,7 +28,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
           <% end %>
         </p>
       </div>
-      
+
       <div
         :if={@too_many_attempts}
         id="too-many-attempts"
@@ -38,10 +38,10 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
         <p class="flex items-center gap-1.5 text-sm font-medium text-destructive">
           <span class="hero-exclamation-triangle-mini size-4 bg-destructive" /> Too many attempts
         </p>
-        
+
         <p class="mt-1 text-sm text-muted-foreground">{@too_many_attempts}</p>
       </div>
-      
+
       <.form
         :let={f}
         for={@form}
@@ -53,7 +53,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
       >
         <.form_item>
           <.form_label field={f[:email]}>Email</.form_label>
-          
+
           <.form_control>
             <.input
               readonly={!!@current_scope}
@@ -66,12 +66,12 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
               phx-mounted={JS.focus()}
             />
           </.form_control>
-           <.form_message field={f[:email]} />
+          <.form_message field={f[:email]} />
         </.form_item>
-        
+
         <.form_item>
           <.form_label field={@form[:password]}>Password</.form_label>
-          
+
           <.form_control>
             <.input
               field={@form[:password]}
@@ -81,9 +81,9 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
               required
             />
           </.form_control>
-           <.form_message field={@form[:password]} />
+          <.form_message field={@form[:password]} />
         </.form_item>
-        
+
         <div class="space-y-2 pt-1">
           <.button
             class="w-full"
@@ -93,19 +93,19 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
           >
             Sign in and stay signed in
           </.button>
-          
+
           <.button variant="ghost" class="w-full" phx-disable-with="Signing in…">
             Sign in just this once
           </.button>
         </div>
       </.form>
-       <.separator class="my-8" />
+      <.separator class="my-8" />
       <div class="space-y-3">
         <p class="text-sm text-muted-foreground">
           Forgotten your password? Have a one-time sign-in link emailed to you, then set a
           new one from Settings.
         </p>
-        
+
         <.form
           :let={f}
           for={@form}
@@ -125,7 +125,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
             required
           /> <.button variant="outline" phx-disable-with="Sending…">Email me a link</.button>
         </.form>
-        
+
         <p :if={local_mail_adapter?()} class="text-xs text-muted-foreground">
           Development mail adapter in use — sent mail shows up at <.link
             href="/dev/mailbox"

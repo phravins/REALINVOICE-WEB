@@ -36,7 +36,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
           >
             <.form_item>
               <.form_label field={@email_form[:email]}>Email</.form_label>
-              
+
               <.form_control>
                 <.input
                   field={@email_form[:email]}
@@ -46,12 +46,12 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
                   required
                 />
               </.form_control>
-               <.form_message field={@email_form[:email]} />
+              <.form_message field={@email_form[:email]} />
             </.form_item>
-             <.button phx-disable-with="Changing…">Change email</.button>
+            <.button phx-disable-with="Changing…">Change email</.button>
           </.form>
         </section>
-        
+
         <section>
           <.section_heading
             title="Password"
@@ -76,7 +76,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
             />
             <.form_item>
               <.form_label field={@password_form[:password]}>New password</.form_label>
-              
+
               <.form_control>
                 <.input
                   field={@password_form[:password]}
@@ -86,14 +86,14 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
                   required
                 />
               </.form_control>
-               <.form_message field={@password_form[:password]} />
+              <.form_message field={@password_form[:password]} />
             </.form_item>
-            
+
             <.form_item>
               <.form_label field={@password_form[:password_confirmation]}>
                 Confirm new password
               </.form_label>
-              
+
               <.form_control>
                 <.input
                   field={@password_form[:password_confirmation]}
@@ -102,9 +102,9 @@ defmodule RealinvoiceCloudWeb.UserLive.Settings do
                   spellcheck="false"
                 />
               </.form_control>
-               <.form_message field={@password_form[:password_confirmation]} />
+              <.form_message field={@password_form[:password_confirmation]} />
             </.form_item>
-             <.button phx-disable-with="Saving…">Save password</.button>
+            <.button phx-disable-with="Saving…">Save password</.button>
           </.form>
         </section>
       </div>

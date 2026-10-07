@@ -46,6 +46,7 @@ defmodule RealinvoiceCloudWeb.DashboardShellTest do
     end
 
     test "Nodes is hidden from a staff user's sidebar", %{conn: conn} do
+      conn = log_in_user(conn, staff_user_fixture(%{role: "billing"}))
       {:ok, _lv, html} = live(conn, ~p"/")
 
       refute html =~ ~s(href="/nodes")
@@ -103,8 +104,8 @@ defmodule RealinvoiceCloudWeb.DashboardShellTest do
 
       {:ok, _lv, html} = live(log_in_user(conn, user), ~p"/settings?tab=account")
 
-      assert user.role == "staff"
-      assert html =~ "back-office staff"
+      assert user.role == "billing"
+      assert html =~ "Billing staff"
     end
   end
 end

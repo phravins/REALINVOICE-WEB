@@ -6,7 +6,7 @@ defmodule RealinvoiceCloudWeb.ProfileLiveTest do
   import RealinvoiceCloud.BillingFixtures
 
   alias RealinvoiceCloud.Accounts
-  alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Sales
   alias RealinvoiceCloud.Repo
 
   # A real 1x1 PNG, so the upload is an actual image rather than a label on bytes.
@@ -35,13 +35,15 @@ defmodule RealinvoiceCloudWeb.ProfileLiveTest do
     item = item_fixture(%{rate: "1000.00", tax_rate: "18.00"})
 
     {:ok, invoice} =
-      Billing.create_manual_invoice(%{
-        created_by: user.email,
+      Sales.create_manual_invoice(RealinvoiceCloud.Accounts.Scope.for_user(user), %{
         payment_type: "Cash",
         lines: [%{item_id: item.id, qty: "1", rate: "1000.00", tax_rate: "18.00"}]
       })
 
-    {:ok, customer} = Billing.create_customer(%{name: "Karpagam Traders"}, user.email)
+    {:ok, customer} =
+      Sales.create_customer(RealinvoiceCloud.AccountsFixtures.scope_for_email(user.email), %{
+        name: "Karpagam Traders"
+      })
 
     {:ok, lv, _html} = live(conn, ~p"/profile")
 

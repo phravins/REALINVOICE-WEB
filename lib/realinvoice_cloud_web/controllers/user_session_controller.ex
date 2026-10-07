@@ -3,6 +3,8 @@ defmodule RealinvoiceCloudWeb.UserSessionController do
 
   alias RealinvoiceCloud.Accounts
   alias RealinvoiceCloud.Accounts.LoginThrottle
+  alias RealinvoiceCloud.Accounts.Scope
+  alias RealinvoiceCloud.Audit
   alias RealinvoiceCloudWeb.UserAuth
 
   require Logger
@@ -56,13 +58,24 @@ defmodule RealinvoiceCloudWeb.UserSessionController do
         if user = Accounts.get_user_by_email_and_password(email, password) do
           LoginThrottle.clear_failures(email)
 
+          Audit.record(
+            Scope.for_user(user, ip: ip, user_agent: user_agent(conn)),
+            "auth.sign_in",
+            user,
+            summary: "Signed in with password"
+          )
+
           conn
           |> put_flash(:info, info)
           |> UserAuth.log_in_user(user, user_params)
         else
           LoginThrottle.record_failure(email, ip)
 
-          # In order to prevent user enumeration attacks, don't disclose whether the email is registered.
+          Audit.record("anonymous", "auth.sign_in_failed", nil,
+            summary: "Failed sign-in for #{String.slice(email, 0, 160)} from #{ip}"
+          )
+
+          # Never say whether the email is registered: that would enumerate users.
           conn
           |> put_flash(:error, "Invalid email or password")
           |> put_flash(:email, String.slice(email, 0, 160))
@@ -74,6 +87,8 @@ defmodule RealinvoiceCloudWeb.UserSessionController do
   # The peer address as Plug reports it. Behind a proxy this needs RemoteIp
   # configured with trusted ranges — see LoginThrottle's docs on why
   # x-forwarded-for is not read here.
+  defp user_agent(conn), do: conn |> get_req_header("user-agent") |> List.first()
+
   defp peer_address(conn) do
     case conn.remote_ip do
       nil -> "unknown"
@@ -86,7 +101,7 @@ defmodule RealinvoiceCloudWeb.UserSessionController do
     true = Accounts.sudo_mode?(user)
     {:ok, {_user, expired_tokens}} = Accounts.update_user_password(user, user_params)
 
-    # disconnect all existing LiveViews with old sessions
+    # Sessions on other devices end with the old password.
     UserAuth.disconnect_sessions(expired_tokens)
 
     conn

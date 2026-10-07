@@ -5,21 +5,20 @@ defmodule RealinvoiceCloudWeb.RowActionsLiveTest do
   import RealinvoiceCloud.AccountsFixtures
   import RealinvoiceCloud.BillingFixtures
 
-  alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Sales
+  alias RealinvoiceCloud.Catalogue
 
   setup %{conn: conn} do
     %{conn: log_in_user(conn, user_fixture())}
   end
 
-  test "all three lists expose only icons with accessible edit and delete labels", %{conn: conn} do
+  test "customer and item lists expose accessible edit and delete icons", %{conn: conn} do
     customer = customer_fixture()
     item = item_fixture()
-    invoice = invoice_fixture()
 
     for {path, prefix, record} <- [
           {~p"/customers", "customer", customer},
-          {~p"/items", "item", item},
-          {~p"/invoices", "invoice", invoice}
+          {~p"/items", "item", item}
         ] do
       {:ok, view, _} = live(conn, path)
       row = "##{prefix}-#{record.id}"
@@ -67,14 +66,22 @@ defmodule RealinvoiceCloudWeb.RowActionsLiveTest do
     end
   end
 
-  test "deleting an invoice updates all open invoice lists", %{conn: conn} do
+  test "an invoice can be edited from the list but never deleted", %{conn: conn} do
     invoice = invoice_fixture()
     {:ok, view, _} = live(conn, ~p"/invoices")
-    {:ok, other, _} = live(conn, ~p"/invoices")
-    view |> element("#invoice-#{invoice.id} button[phx-click='delete']") |> render_click()
-    refute has_element?(view, "#invoice-#{invoice.id}")
-    refute has_element?(other, "#invoice-#{invoice.id}")
-    assert render(view) =~ "No invoices yet"
+
+    assert has_element?(view, "#invoice-#{invoice.id} a[href='/invoices/#{invoice.id}/edit']")
+    refute has_element?(view, "#invoice-#{invoice.id} button[phx-click='delete']")
+  end
+
+  test "a role that may not delete sees no delete buttons", %{conn: conn} do
+    customer = customer_fixture()
+    conn = log_in_user(conn, user_fixture(%{role: "billing"}))
+    {:ok, view, _} = live(conn, ~p"/customers")
+
+    refute has_element?(view, "#customer-#{customer.id} button[phx-click='delete']")
+    assert render_hook(view, "delete", %{"id" => to_string(customer.id)}) =~ "does not allow"
+    assert Sales.get_customer!(customer.id)
   end
 
   test "blocked deletes show useful errors and keep the rows", %{conn: conn} do
@@ -85,8 +92,7 @@ defmodule RealinvoiceCloudWeb.RowActionsLiveTest do
 
     for {path, prefix, record} <- [
           {~p"/customers", "customer", customer},
-          {~p"/items", "item", item},
-          {~p"/invoices", "invoice", invoice}
+          {~p"/items", "item", item}
         ] do
       {:ok, view, _} = live(conn, path)
 
@@ -116,7 +122,7 @@ defmodule RealinvoiceCloudWeb.RowActionsLiveTest do
     |> render_submit()
 
     assert_redirect(edit, ~p"/invoices/#{invoice}")
-    saved = Billing.get_invoice!(invoice.id)
+    saved = Sales.get_invoice!(invoice.id)
     assert saved.payment_type == "UPI"
     assert saved.notes == "Edited invoice"
     assert saved.lines == invoice.lines
@@ -127,7 +133,7 @@ defmodule RealinvoiceCloudWeb.RowActionsLiveTest do
     item = item_fixture(%{rate: "100", tax_rate: "18"})
 
     {:ok, invoice} =
-      Billing.create_manual_invoice(%{
+      Sales.create_manual_invoice(RealinvoiceCloud.AccountsFixtures.owner_scope(), %{
         payment_type: "Cash",
         lines: [%{item_id: item.id, qty: "1", rate: "100", tax_rate: "18"}]
       })
@@ -141,7 +147,7 @@ defmodule RealinvoiceCloudWeb.RowActionsLiveTest do
     |> render_submit()
 
     assert_redirect(edit, ~p"/invoices/#{invoice}")
-    saved = Billing.get_invoice!(invoice.id)
+    saved = Sales.get_invoice!(invoice.id)
     assert Decimal.equal?(saved.grand_total, Decimal.new("354"))
     refute has_element?(list, "#invoice-#{invoice.id}")
   end
@@ -155,8 +161,9 @@ defmodule RealinvoiceCloudWeb.RowActionsLiveTest do
 
   test "deleting a row already removed in another session does not crash", %{conn: conn} do
     for {path, prefix, record, delete} <- [
-          {~p"/customers", "customer", customer_fixture(), &Billing.delete_customer/1},
-          {~p"/items", "item", item_fixture(), &Billing.delete_item/1}
+          {~p"/customers", "customer", customer_fixture(),
+           &Sales.delete_customer(owner_scope(), &1)},
+          {~p"/items", "item", item_fixture(), &Catalogue.delete_item(owner_scope(), &1)}
         ] do
       {:ok, view, _} = live(conn, path)
       assert {:ok, _} = delete.(record)

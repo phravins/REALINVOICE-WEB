@@ -5,10 +5,10 @@ defmodule RealinvoiceCloudWeb.UserAuth do
   import Phoenix.Controller
 
   alias RealinvoiceCloud.Accounts
+  alias RealinvoiceCloud.Accounts.Permissions
   alias RealinvoiceCloud.Accounts.Scope
 
-  # Make the remember me cookie valid for 14 days. This should match
-  # the session validity setting in UserToken.
+  # Must match the session validity in UserToken.
   @max_cookie_age_in_days 14
   @remember_me_cookie "_realinvoice_cloud_web_user_remember_me"
   @remember_me_options [
@@ -17,13 +17,7 @@ defmodule RealinvoiceCloudWeb.UserAuth do
     same_site: "Lax"
   ]
 
-  # How old the session token should be before a new one is issued. When a request is made
-  # with a session token older than this value, then a new session token will be created
-  # and the session and remember-me cookies (if set) will be updated with the new token.
-  # Lowering this value will result in more tokens being created by active users. Increasing
-  # it will result in less time before a session token expires for a user to get issued a new
-  # token. This can be set to a value greater than `@max_cookie_age_in_days` to disable
-  # the reissuing of tokens completely.
+  # Sessions older than this are reissued on the next request.
   @session_reissue_age_in_days 7
 
   @doc """
@@ -69,11 +63,18 @@ defmodule RealinvoiceCloudWeb.UserAuth do
     with {token, conn} <- ensure_user_token(conn),
          {user, token_inserted_at} <- Accounts.get_user_by_session_token(token) do
       conn
-      |> assign(:current_scope, Scope.for_user(user))
+      |> assign(:current_scope, Scope.for_user(user, request_meta(conn)))
       |> maybe_reissue_user_session_token(user, token_inserted_at)
     else
       nil -> assign(conn, :current_scope, Scope.for_user(nil))
     end
+  end
+
+  defp request_meta(conn) do
+    [
+      ip: conn.remote_ip && conn.remote_ip |> :inet.ntoa() |> to_string(),
+      user_agent: conn |> get_req_header("user-agent") |> List.first()
+    ]
   end
 
   defp ensure_user_token(conn) do
@@ -101,14 +102,6 @@ defmodule RealinvoiceCloudWeb.UserAuth do
     end
   end
 
-  # This function is the one responsible for creating session tokens
-  # and storing them safely in the session and cookies. It may be called
-  # either when logging in, during sudo mode, or to renew a session which
-  # will soon expire.
-  #
-  # When the session is created, rather than extended, the renew_session
-  # function will clear the session to avoid fixation attacks. See the
-  # renew_session function to customize this behaviour.
   defp create_or_extend_session(conn, user, params) do
     token = Accounts.generate_user_session_token(user)
     remember_me = get_session(conn, :user_remember_me)
@@ -125,22 +118,7 @@ defmodule RealinvoiceCloudWeb.UserAuth do
     conn
   end
 
-  # This function renews the session ID and erases the whole
-  # session to avoid fixation attacks. If there is any data
-  # in the session you may want to preserve after log in/log out,
-  # you must explicitly fetch the session data before clearing
-  # and then immediately set it after clearing, for example:
-  #
-  #     defp renew_session(conn, _user) do
-  #       delete_csrf_token()
-  #       preferred_locale = get_session(conn, :preferred_locale)
-  #
-  #       conn
-  #       |> configure_session(renew: true)
-  #       |> clear_session()
-  #       |> put_session(:preferred_locale, preferred_locale)
-  #     end
-  #
+  # A fresh session id on every sign-in and sign-out prevents session fixation.
   defp renew_session(conn, _user) do
     delete_csrf_token()
 
@@ -231,25 +209,25 @@ defmodule RealinvoiceCloudWeb.UserAuth do
     end
   end
 
-  def on_mount(:require_owner, _params, session, socket) do
+  def on_mount({:require, action}, _params, session, socket) do
     socket = mount_current_scope(socket, session)
-    user = socket.assigns.current_scope && socket.assigns.current_scope.user
+    scope = socket.assigns.current_scope
 
     cond do
-      is_nil(user) ->
+      is_nil(scope) or is_nil(scope.user) ->
         {:halt,
          socket
          |> Phoenix.LiveView.put_flash(:error, "You must log in to access this page.")
          |> Phoenix.LiveView.redirect(to: ~p"/users/log-in")}
 
-      user.role == "owner" ->
+      Permissions.can?(scope, action) ->
         {:cont, socket}
 
       true ->
         {:halt,
          socket
-         |> Phoenix.LiveView.put_flash(:error, "Only an owner can manage billing desks.")
-         |> Phoenix.LiveView.redirect(to: ~p"/settings")}
+         |> Phoenix.LiveView.put_flash(:error, "Your role does not have access to that page.")
+         |> Phoenix.LiveView.redirect(to: ~p"/")}
     end
   end
 
@@ -275,12 +253,27 @@ defmodule RealinvoiceCloudWeb.UserAuth do
           Accounts.get_user_by_session_token(user_token)
         end || {nil, nil}
 
-      Scope.for_user(user)
+      Scope.for_user(user, socket_meta(socket))
     end)
   end
 
+  defp socket_meta(socket) do
+    peer = connect_info(socket, :peer_data)
+
+    [
+      ip: peer && peer.address |> :inet.ntoa() |> to_string(),
+      user_agent: connect_info(socket, :user_agent)
+    ]
+  end
+
+  # Connect info only exists while a LiveView mounts; anywhere else it is unknown.
+  defp connect_info(socket, key) do
+    Phoenix.LiveView.get_connect_info(socket, key)
+  rescue
+    RuntimeError -> nil
+  end
+
   @doc "Returns the path to redirect to after log in."
-  # the user was already logged in, redirect to settings
   def signed_in_path(%Plug.Conn{assigns: %{current_scope: %Scope{user: %Accounts.User{}}}}) do
     ~p"/users/settings"
   end

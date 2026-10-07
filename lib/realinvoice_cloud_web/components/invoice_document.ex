@@ -8,10 +8,10 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
   """
   use RealinvoiceCloudWeb, :html
 
-  alias RealinvoiceCloud.Billing
-  alias RealinvoiceCloud.Billing.Gst
-  alias RealinvoiceCloud.Billing.Gstin
-  alias RealinvoiceCloud.Billing.IndianStates
+  alias RealinvoiceCloud.Sales
+  alias RealinvoiceCloud.Gst.Tax
+  alias RealinvoiceCloud.Gst.Gstin
+  alias RealinvoiceCloud.Gst.States
 
   attr :invoice, :map, required: true
 
@@ -23,14 +23,14 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
   def document(assigns) do
     invoice = assigns.invoice
     place = place_of_supply(invoice)
-    summary = Gst.hsn_summary(invoice.lines, place)
+    summary = Tax.hsn_summary(invoice.lines, place)
     stored_tax = invoice.cgst |> Decimal.add(invoice.sgst) |> Decimal.add(invoice.igst)
 
     assigns =
       assigns
       |> assign(:issuer, issuer())
-      |> assign(:credited?, Billing.credited?(invoice))
-      |> assign(:net_total, Billing.net_total(invoice))
+      |> assign(:credited?, Sales.credited?(invoice))
+      |> assign(:net_total, Sales.net_total(invoice))
       |> assign(:discounted?, Enum.any?(invoice.lines, &positive?(&1.discount)))
       |> assign(:discount_total, discount_total(invoice.lines))
       |> assign(:title, document_title(invoice))
@@ -72,7 +72,9 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
           <p class="invoice-party-name">{@issuer[:name] || "RealInvoice"}</p>
           <p :if={@issuer[:address]} class="invoice-preserve-lines">{@issuer[:address]}</p>
           <p :if={@issuer[:gstin]}>GSTIN: <strong>{@issuer[:gstin]}</strong></p>
-          <p :if={Gstin.pan(@issuer[:gstin])}>PAN: {Gstin.pan(@issuer[:gstin])}</p>
+          <p :if={@issuer[:pan] || Gstin.pan(@issuer[:gstin])}>
+            PAN: {@issuer[:pan] || Gstin.pan(@issuer[:gstin])}
+          </p>
           <p>State: {state_with_code(issuer_state(@issuer))}</p>
           <p :if={@issuer[:email]}>{@issuer[:email]}</p>
           <p :if={@issuer[:phone]}>{@issuer[:phone]}</p>
@@ -148,7 +150,7 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
                   <span class="invoice-item-code">{line.item.item_code}{if line.item.uom,
                     do: " · #{line.item.uom}"}</span>
                 </.table_cell>
-                <.table_cell class="invoice-nowrap">{Gst.line_hsn(line) || "—"}</.table_cell>
+                <.table_cell class="invoice-nowrap">{Tax.line_hsn(line) || "—"}</.table_cell>
                 <.table_cell class="invoice-number">
                   {qty(line.qty)}<span :if={line.item.uom} class="invoice-unit">{line.item.uom}</span>
                 </.table_cell>
@@ -210,6 +212,11 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
         <section class="invoice-notes">
           <h3>Notes</h3>
           <p :if={@invoice.notes} class="invoice-preserve-lines">{@invoice.notes}</p>
+          <p :if={@issuer[:terms]} class="invoice-preserve-lines">{@issuer[:terms]}</p>
+          <p :if={@issuer[:bank_account]} id="invoice-bank">
+            Bank: {@issuer[:bank_name]} · A/c {@issuer[:bank_account]} · IFSC {@issuer[:ifsc]}
+          </p>
+          <p :if={@issuer[:upi_id]}>UPI: {@issuer[:upi_id]}</p>
           <p>Thank you for your business.</p>
           <p class="invoice-amount-caption">
             {if @credited?, do: "Net amount in words", else: "Amount in words"}
@@ -321,17 +328,17 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
        do: place
 
   defp place_of_supply(%{customer: %{gstin: gstin}}) when is_binary(gstin),
-    do: IndianStates.from_gstin(gstin) || Gst.home_state()
+    do: States.from_gstin(gstin) || Tax.home_state()
 
-  defp place_of_supply(_invoice), do: Gst.home_state()
+  defp place_of_supply(_invoice), do: Tax.home_state()
 
   defp issuer_state(issuer) do
-    issuer[:state] || IndianStates.from_gstin(issuer[:gstin]) || Gst.home_state()
+    issuer[:state] || States.from_gstin(issuer[:gstin]) || Tax.home_state()
   end
 
   # "Karnataka (29)" — Rule 46 wants the state's name and code together.
   defp state_with_code(name) do
-    case Enum.find(IndianStates.options(), fn {state, _code} -> state == name end) do
+    case Enum.find(States.options(), fn {state, _code} -> state == name end) do
       {state, code} -> "#{state} (#{code})"
       nil -> name
     end
@@ -403,7 +410,8 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
     |> IO.iodata_to_binary()
   end
 
-  defp stylesheet do
+  @doc false
+  def stylesheet do
     css = File.read!(Application.app_dir(:realinvoice_cloud, "priv/static/assets/css/app.css"))
 
     Enum.reduce(["inter-latin", "inter-latin-ext"], css, fn name, css ->
@@ -414,7 +422,7 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
     end)
   end
 
-  defp issuer, do: Application.get_env(:realinvoice_cloud, :invoice_issuer, [])
+  defp issuer, do: RealinvoiceCloud.Company.issuer()
 
   defp discount_total(lines) do
     Enum.reduce(lines, Decimal.new("0.00"), fn line, total ->

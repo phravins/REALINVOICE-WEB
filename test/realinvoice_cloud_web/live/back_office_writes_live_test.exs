@@ -8,7 +8,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
   import RealinvoiceCloud.AccountsFixtures
   import RealinvoiceCloud.BillingFixtures
 
-  alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Sales
 
   setup %{conn: conn} do
     %{conn: log_in_user(conn, user_fixture())}
@@ -71,17 +71,17 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
       assert {:error, {:live_redirect, %{to: path}}} =
                lv |> form("#invoice-form") |> render_submit()
 
-      assert [invoice] = Billing.list_invoices()
+      assert [invoice] = Sales.list_invoices()
       assert path == "/invoices/#{invoice.id}"
 
       assert invoice.invoice_no ==
-               "RI/#{RealinvoiceCloud.Billing.FinancialYear.label(Date.utc_today())}/0001"
+               "RI/#{RealinvoiceCloud.Company.FinancialYear.label(Date.utc_today())}/0001"
 
       assert invoice.store_node_id == "CLOUD"
       assert Decimal.equal?(invoice.grand_total, Decimal.new("2360.00"))
 
       {:ok, _show, html} = live(conn, path)
-      assert html =~ "RI/#{RealinvoiceCloud.Billing.FinancialYear.label(Date.utc_today())}/0001"
+      assert html =~ "RI/#{RealinvoiceCloud.Company.FinancialYear.label(Date.utc_today())}/0001"
       assert html =~ "24-port PoE Switch"
     end
 
@@ -93,7 +93,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
       lv |> form("#invoice-form", line_params(item)) |> render_change()
       lv |> form("#invoice-form") |> render_submit()
 
-      assert [invoice] = Billing.list_invoices()
+      assert [invoice] = Sales.list_invoices()
       assert invoice.created_by == user.email
     end
 
@@ -115,7 +115,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
 
       lv |> form("#invoice-form") |> render_submit()
 
-      assert [invoice] = Billing.list_invoices()
+      assert [invoice] = Sales.list_invoices()
       assert Decimal.equal?(invoice.igst, Decimal.new("360.00"))
       assert invoice.customer_id == customer.id
     end
@@ -134,8 +134,8 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
 
       lv |> form("#invoice-form") |> render_submit()
 
-      assert [listed] = Billing.list_invoices()
-      assert [line] = Billing.get_invoice!(listed.id).lines
+      assert [listed] = Sales.list_invoices()
+      assert [line] = Sales.get_invoice!(listed.id).lines
       assert Decimal.equal?(line.rate, Decimal.new("850.00"))
     end
 
@@ -161,7 +161,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
     end
 
     test "tells the user when there is nothing to bill", %{conn: conn} do
-      Billing.delete_all_billing_data!()
+      Sales.delete_all_billing_data!()
 
       {:ok, _lv, html} = live(conn, ~p"/invoices/new")
 
@@ -177,7 +177,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
       form_lv |> form("#invoice-form") |> render_submit()
 
       html = render(list)
-      assert html =~ "RI/#{RealinvoiceCloud.Billing.FinancialYear.label(Date.utc_today())}/0001"
+      assert html =~ "RI/#{RealinvoiceCloud.Company.FinancialYear.label(Date.utc_today())}/0001"
       assert html =~ "CLOUD"
     end
   end
@@ -198,7 +198,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
       assert {:error, {:live_redirect, %{to: path}}} =
                lv |> form("#customer-form", params) |> render_submit()
 
-      assert [customer] = Billing.list_customers()
+      assert [customer] = Sales.list_customers()
       assert path == "/customers/#{customer.id}"
       assert customer.store_node_id == "CLOUD"
 
@@ -217,7 +217,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
         |> render_submit()
 
       assert html =~ "is not a valid GSTIN"
-      assert Billing.list_customers() == []
+      assert Sales.list_customers() == []
     end
 
     test "requires a name", %{conn: conn} do
@@ -242,7 +242,10 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
     end
 
     test "corrects a customer the office owns", %{conn: conn} do
-      {:ok, customer} = Billing.create_customer(%{name: "Karpagam Traders"})
+      {:ok, customer} =
+        Sales.create_customer(RealinvoiceCloud.AccountsFixtures.owner_scope(), %{
+          name: "Karpagam Traders"
+        })
 
       {:ok, lv, html} = live(conn, ~p"/customers/#{customer}/edit")
       refute html =~ "belongs to"
@@ -251,7 +254,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
       |> form("#customer-form", %{"customer" => %{"name" => "Karpagam Traders Pvt Ltd"}})
       |> render_submit()
 
-      assert Billing.get_customer!(customer.id).name == "Karpagam Traders Pvt Ltd"
+      assert Sales.get_customer!(customer.id).name == "Karpagam Traders Pvt Ltd"
     end
 
     test "warns before correcting a record a desk owns", %{conn: conn} do
@@ -273,7 +276,11 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
 
     test "a new customer can be billed straight away", %{conn: conn} do
       item = item_fixture()
-      {:ok, customer} = Billing.create_customer(%{name: "Karpagam Traders"})
+
+      {:ok, customer} =
+        Sales.create_customer(RealinvoiceCloud.AccountsFixtures.owner_scope(), %{
+          name: "Karpagam Traders"
+        })
 
       {:ok, lv, html} = live(conn, ~p"/invoices/new")
 
@@ -288,7 +295,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
 
       lv |> form("#invoice-form") |> render_submit()
 
-      assert [invoice] = Billing.list_invoices()
+      assert [invoice] = Sales.list_invoices()
       assert invoice.customer_id == customer.id
     end
   end
