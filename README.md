@@ -44,7 +44,9 @@ You need Elixir 1.17+, Erlang/OTP 25+ and PostgreSQL.
 
 On Windows, install Visual Studio Build Tools with the **Desktop development
 with C++** workload, and run the first setup from **Developer PowerShell for
-VS**. The `bcrypt_elixir` dependency needs `nmake`.
+VS**. The `bcrypt_elixir` dependency needs `nmake`. Open the editor with
+`scripts\windows\code.cmd` so the Elixir extension builds in that environment
+too; otherwise it reports `"nmake" not found in the path` on `mix.exs`.
 
 ```sh
 mix setup          # deps, database, seed owner and sample data, assets
