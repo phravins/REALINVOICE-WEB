@@ -2,137 +2,130 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
   @moduledoc """
   Staff login.
 
-  Password is the primary path — accounts are provisioned by an operator with a
-  password already set (see `priv/repo/seeds.exs`), so there is no sign-up link
-  here. The emailed login link doubles as the password-reset route: it signs you
-  in, and you set a new password from Settings.
+  Password is the only path on this page — accounts are provisioned by the
+  owner with a password already set (see `priv/repo/seeds.exs`), so there is no
+  sign-up link here. "Forgot password?" leads to `UserLive.ForgotPassword`,
+  whose emailed login link signs you in so you can set a new password from
+  Settings.
   """
   use RealinvoiceCloudWeb, :live_view
-
-  alias RealinvoiceCloud.Accounts
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.auth flash={@flash}>
-      <div class="mb-8">
-        <h1 class="text-xl font-semibold tracking-tight">
-          {if @current_scope, do: "Confirm it's you", else: "Sign in"}
-        </h1>
-
-        <p class="mt-1.5 text-sm text-muted-foreground">
-          <%= if @current_scope do %>
-            Re-enter your password to continue with sensitive changes to your account.
-          <% else %>
-            Back-office access for RealInvoice staff.
-          <% end %>
-        </p>
-      </div>
+      <h1 class="text-xl leading-snug font-semibold tracking-tight">
+        <%= if @current_scope do %>
+          Confirm it's you. <span class="block text-muted-foreground">Re-enter your password.</span>
+        <% else %>
+          Your billing back office.
+          <span class="block text-muted-foreground">Log in to RealInvoice.</span>
+        <% end %>
+      </h1>
 
       <div
         :if={@too_many_attempts}
         id="too-many-attempts"
         role="alert"
-        class="mb-6 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3"
+        class="mt-6 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2.5"
       >
         <p class="flex items-center gap-1.5 text-sm font-medium text-destructive">
           <span class="hero-exclamation-triangle-mini size-4 bg-destructive" /> Too many attempts
         </p>
-
-        <p class="mt-1 text-sm text-muted-foreground">{@too_many_attempts}</p>
+        <p class="mt-1 text-xs text-muted-foreground">{@too_many_attempts}</p>
       </div>
 
       <.form
-        :let={f}
         for={@form}
         id="login_form_password"
         action={~p"/users/log-in"}
         phx-submit="submit_password"
         phx-trigger-action={@trigger_submit}
-        class="space-y-5"
+        class="mt-7 space-y-4"
       >
-        <.form_item>
-          <.form_label field={f[:email]}>Email</.form_label>
+        <div class="space-y-1.5">
+          <.label for="login-email" class="text-xs font-medium">Email</.label>
+          <.input
+            id="login-email"
+            readonly={!!@current_scope}
+            field={@form[:email]}
+            type="email"
+            autocomplete="username"
+            spellcheck="false"
+            placeholder="name@company.in"
+            required
+            phx-mounted={!@current_scope && JS.focus()}
+          />
+        </div>
 
-          <.form_control>
+        <div class="space-y-1.5">
+          <.label for="login-password" class="text-xs font-medium">Password</.label>
+          <div class="relative">
             <.input
-              readonly={!!@current_scope}
-              field={f[:email]}
-              type="email"
-              autocomplete="username"
-              spellcheck="false"
-              placeholder="you@company.com"
-              required
-              phx-mounted={JS.focus()}
-            />
-          </.form_control>
-          <.form_message field={f[:email]} />
-        </.form_item>
-
-        <.form_item>
-          <.form_label field={@form[:password]}>Password</.form_label>
-
-          <.form_control>
-            <.input
+              id="login-password"
               field={@form[:password]}
               type="password"
               autocomplete="current-password"
               spellcheck="false"
+              placeholder="Enter password"
+              class="pr-10"
               required
+              phx-mounted={@current_scope && JS.focus()}
             />
-          </.form_control>
-          <.form_message field={@form[:password]} />
-        </.form_item>
-
-        <div class="space-y-2 pt-1">
-          <.button
-            class="w-full"
-            name={@form[:remember_me].name}
-            value="true"
-            phx-disable-with="Signing in…"
-          >
-            Sign in and stay signed in
-          </.button>
-
-          <.button variant="ghost" class="w-full" phx-disable-with="Signing in…">
-            Sign in just this once
-          </.button>
+            <button
+              type="button"
+              id="toggle-password"
+              aria-label="Show or hide password"
+              title="Show or hide password"
+              class="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              phx-click={
+                JS.toggle_attribute({"type", "text", "password"}, to: "#login-password")
+                |> JS.toggle_class("hidden", to: "#toggle-password .pw-icon")
+              }
+            >
+              <.icon name="hero-eye" class="pw-icon size-4" />
+              <.icon name="hero-eye-slash" class="pw-icon hidden size-4" />
+            </button>
+          </div>
         </div>
-      </.form>
-      <.separator class="my-8" />
-      <div class="space-y-3">
-        <p class="text-sm text-muted-foreground">
-          Forgotten your password? Have a one-time sign-in link emailed to you, then set a
-          new one from Settings.
-        </p>
 
-        <.form
-          :let={f}
-          for={@form}
-          id="login_form_magic"
-          action={~p"/users/log-in"}
-          phx-submit="submit_magic"
-          class="flex flex-col gap-2 sm:flex-row"
+        <div class="flex items-center justify-between gap-3 text-xs">
+          <label
+            for="login-remember"
+            class="flex cursor-pointer items-center gap-2 text-muted-foreground"
+          >
+            <input
+              id="login-remember"
+              type="checkbox"
+              name={@form[:remember_me].name}
+              value="true"
+              class="size-3.5 rounded border-input accent-foreground"
+            /> Keep me logged in
+          </label>
+          <.link
+            :if={!@current_scope}
+            id="forgot-password-link"
+            navigate={~p"/users/forgot-password"}
+            class="font-medium text-primary hover:underline"
+          >
+            Forgot password?
+          </.link>
+        </div>
+
+        <button
+          type="submit"
+          id="login-submit"
+          phx-disable-with="Signing in…"
+          class="flex h-10 w-full items-center justify-center rounded-md bg-foreground text-sm font-medium text-background shadow-sm transition-colors hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
         >
-          <.input
-            readonly={!!@current_scope}
-            field={f[:email]}
-            type="email"
-            autocomplete="username"
-            spellcheck="false"
-            placeholder="you@company.com"
-            class="sm:flex-1"
-            required
-          /> <.button variant="outline" phx-disable-with="Sending…">Email me a link</.button>
-        </.form>
+          Continue
+        </button>
+      </.form>
 
-        <p :if={local_mail_adapter?()} class="text-xs text-muted-foreground">
-          Development mail adapter in use — sent mail shows up at <.link
-            href="/dev/mailbox"
-            class="underline underline-offset-2"
-          >/dev/mailbox</.link>.
-        </p>
-      </div>
+      <p class="mt-8 text-xs leading-relaxed text-muted-foreground">
+        Accounts are created by the business owner under <span class="font-medium text-foreground">Settings → Users &amp; roles</span>.
+        There is no public sign-up.
+      </p>
     </Layouts.auth>
     """
   end
@@ -147,7 +140,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
 
     {:ok,
      socket
-     |> assign(form: form, trigger_submit: false, page_title: "Sign in")
+     |> assign(form: form, trigger_submit: false, page_title: "Log in")
      # Set by UserSessionController when a limit refused the attempt. Shown
      # inline rather than as a passing toast: it explains why a correct
      # password is being turned away, which the generic error would not.
@@ -157,27 +150,5 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
   @impl true
   def handle_event("submit_password", _params, socket) do
     {:noreply, assign(socket, :trigger_submit, true)}
-  end
-
-  def handle_event("submit_magic", %{"user" => %{"email" => email}}, socket) do
-    if user = Accounts.get_user_by_email(email) do
-      Accounts.deliver_login_instructions(
-        user,
-        &url(~p"/users/log-in/#{&1}")
-      )
-    end
-
-    info =
-      "If your email is in our system, you will receive instructions for logging in shortly."
-
-    {:noreply,
-     socket
-     |> put_flash(:info, info)
-     |> push_navigate(to: ~p"/users/log-in")}
-  end
-
-  defp local_mail_adapter? do
-    Application.get_env(:realinvoice_cloud, RealinvoiceCloud.Mailer)[:adapter] ==
-      Swoosh.Adapters.Local
   end
 end

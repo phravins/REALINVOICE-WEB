@@ -1,5 +1,6 @@
 import "phoenix_html"
 import "./confirm_dialog"
+import {SidebarState} from "./sidebar_state"
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/realinvoice_cloud"
@@ -24,7 +25,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, SaladUI: SaladUI.SaladUIHook},
+  hooks: {...colocatedHooks, SaladUI: SaladUI.SaladUIHook, SidebarState},
 })
 
 topbar.config({barColors: {0: "#c1571f"}, shadowColor: "rgba(0, 0, 0, .3)"})

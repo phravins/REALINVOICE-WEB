@@ -252,6 +252,10 @@ defmodule RealinvoiceCloudWeb.Layouts do
     <%!-- 13rem rather than SaladUI's 16rem: the back office is table-heavy and
     its section labels are short, so the width goes to the data instead. --%>
     <.sidebar_provider style={%{"--sidebar-width": "13rem"}}>
+      <%!-- Re-applies the remembered collapsed/expanded state after every
+      navigation (assets/js/sidebar_state.js). It sits beside the sidebar
+      because SaladUI's sidebar takes no extra attributes such as phx-hook. --%>
+      <div id="sidebar-state" phx-hook="SidebarState" hidden></div>
       <.sidebar id="main-sidebar" collapsible="icon" class="border-sidebar-border">
         <%!-- Collapsed, the rail is 48px. SaladUI's sidebar group already
         insets its contents by 8px, so the content area drops its own padding
@@ -262,9 +266,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
             navigate={~p"/"}
             class="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center"
           >
-            <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <.icon name="hero-receipt-percent" class="size-4" />
-            </span>
+            <.brand_mark class="size-8 transition-transform duration-200 hover:-rotate-3" />
 
             <span class="flex flex-col group-data-[collapsible=icon]:hidden">
               <span class="text-sm font-semibold leading-tight">RealInvoice</span>
@@ -378,23 +380,29 @@ defmodule RealinvoiceCloudWeb.Layouts do
   def auth(assigns) do
     ~H"""
     <div class="flex min-h-svh flex-col bg-background">
-      <div class="flex items-center justify-between px-6 py-5">
-        <div class="flex items-center gap-2.5">
-          <span class="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <.icon name="hero-receipt-percent" class="size-4" />
-          </span>
-          <span class="text-sm font-semibold">RealInvoice</span>
-        </div>
-        <.theme_toggle />
-      </div>
+      <header class="flex items-center justify-between gap-4 px-5 py-4 sm:px-8">
+        <.link navigate={~p"/users/log-in"} class="flex items-center gap-2.5">
+          <.brand_mark class="size-8" />
+          <span class="text-base font-semibold tracking-tight">RealInvoice</span>
+        </.link>
 
-      <div class="flex flex-1 items-center justify-center px-6 pb-24">
-        <div class="w-full max-w-sm">
+        <div class="flex items-center gap-3">
+          <p class="hidden text-xs text-muted-foreground sm:block">
+            Need access? <span class="font-medium text-foreground">Ask your business owner.</span>
+          </p>
+          <.theme_toggle />
+        </div>
+      </header>
+
+      <main class="flex flex-1 justify-center px-6 pt-[12vh] pb-16">
+        <div class="w-full max-w-[20rem]">
           {render_slot(@inner_block)}
         </div>
-      </div>
+      </main>
     </div>
-    <.flash_group flash={@flash} />
+    <%!-- Top-right here: nothing else is up there to cover, and a "you must
+    log in" notice should be the first thing seen on arrival. --%>
+    <.flash_group flash={@flash} placement="top" />
     """
   end
 
@@ -543,11 +551,18 @@ defmodule RealinvoiceCloudWeb.Layouts do
   attr :flash, :map, required: true, doc: "the map of flash messages"
   attr :id, :string, default: "flash-group", doc: "the optional id of flash container"
 
+  attr :placement, :string,
+    values: ~w(bottom top),
+    default: "bottom",
+    doc: "which corner of the right edge the notices stack in"
+
   def flash_group(assigns) do
     ~H"""
     <div id={@id} aria-live="polite">
-      <.flash kind={:info} flash={@flash} /> <.flash kind={:error} flash={@flash} />
+      <.flash kind={:info} flash={@flash} placement={@placement} />
+      <.flash kind={:error} flash={@flash} placement={@placement} />
       <.flash
+        placement={@placement}
         id="client-error"
         kind={:error}
         title={gettext("We can't find the internet")}
@@ -563,6 +578,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
       </.flash>
 
       <.flash
+        placement={@placement}
         id="server-error"
         kind={:error}
         title={gettext("Something went wrong!")}

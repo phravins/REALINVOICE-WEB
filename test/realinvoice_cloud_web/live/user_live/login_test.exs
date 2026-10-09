@@ -6,11 +6,26 @@ defmodule RealinvoiceCloudWeb.UserLive.LoginTest do
 
   describe "login page" do
     test "renders login page", %{conn: conn} do
-      {:ok, _lv, html} = live(conn, ~p"/users/log-in")
+      {:ok, lv, html} = live(conn, ~p"/users/log-in")
 
-      assert html =~ "Sign in"
+      assert html =~ "Log in to RealInvoice"
       refute html =~ "Sign up"
-      assert html =~ "Email me a link"
+      refute html =~ "Email me a link"
+      refute has_element?(lv, "#login_form_magic")
+      assert has_element?(lv, ~s{#forgot-password-link[href="/users/forgot-password"]})
+      assert has_element?(lv, ~s{#login-remember[name="user[remember_me]"]})
+    end
+
+    test "forgot password opens its own page", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/users/log-in")
+
+      {:ok, forgot, _html} =
+        lv
+        |> element("#forgot-password-link")
+        |> render_click()
+        |> follow_redirect(conn, ~p"/users/forgot-password")
+
+      assert has_element?(forgot, "#login_form_magic")
     end
   end
 
@@ -18,7 +33,7 @@ defmodule RealinvoiceCloudWeb.UserLive.LoginTest do
     test "sends magic link email when user exists", %{conn: conn} do
       user = user_fixture()
 
-      {:ok, lv, _html} = live(conn, ~p"/users/log-in")
+      {:ok, lv, _html} = live(conn, ~p"/users/forgot-password")
 
       {:ok, _lv, html} =
         form(lv, "#login_form_magic", user: %{email: user.email})
@@ -32,7 +47,7 @@ defmodule RealinvoiceCloudWeb.UserLive.LoginTest do
     end
 
     test "does not disclose if user is registered", %{conn: conn} do
-      {:ok, lv, _html} = live(conn, ~p"/users/log-in")
+      {:ok, lv, _html} = live(conn, ~p"/users/forgot-password")
 
       {:ok, _lv, html} =
         form(lv, "#login_form_magic", user: %{email: "idonotexist@example.com"})
@@ -99,11 +114,11 @@ defmodule RealinvoiceCloudWeb.UserLive.LoginTest do
 
       assert html =~ "Re-enter your password"
       refute html =~ "Register"
-      assert html =~ "Email me a link"
+      refute html =~ "Email me a link"
 
       # SaladUI's input renders its attributes in its own order, so match on the
       # field identity and value rather than on an exact tag string.
-      assert html =~ ~s(id="login_form_magic_email")
+      assert html =~ ~s(id="login-email")
       assert html =~ ~s(value="#{user.email}")
     end
   end
