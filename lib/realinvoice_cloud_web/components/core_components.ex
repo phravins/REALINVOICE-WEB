@@ -175,10 +175,8 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   end
 
   @doc """
-  The RealInvoice mark: an "R" drawn on a torn-edged receipt, its leg turning
-  into a green "verified" tick, on the brand tile. Drawn from the theme tokens so it
-  follows light and dark; `priv/static/images/realinvoice-mark.svg` is the same
-  drawing in fixed colours for the browser tab.
+  The RealInvoice logo (`priv/static/images/realinvoice-mark.svg`), the same
+  file the browser tab uses.
 
       <.brand_mark class="size-7" />
   """
@@ -186,45 +184,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def brand_mark(assigns) do
     ~H"""
-    <svg viewBox="0 0 32 32" class={["shrink-0", @class]} role="img" aria-label="RealInvoice">
-      <defs>
-        <linearGradient id="ri-mark-tile" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" style="stop-color: color-mix(in oklab, var(--primary) 92%, white)" />
-          <stop offset="1" style="stop-color: color-mix(in oklab, var(--primary) 76%, black)" />
-        </linearGradient>
-        <clipPath id="ri-mark-clip"><rect width="32" height="32" rx="9" /></clipPath>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#ri-mark-tile)" />
-      <g clip-path="url(#ri-mark-clip)">
-        <circle cx="4" cy="2" r="12" fill="white" opacity=".1" />
-      </g>
-      <path
-        d="M8.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v21.2l-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5V6a1.5 1.5 0 0 1 1.5-1.5Z"
-        fill="black"
-        opacity=".2"
-        transform="translate(.5 .9)"
-      />
-      <path
-        d="M8.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v21.2l-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5V6a1.5 1.5 0 0 1 1.5-1.5Z"
-        fill="white"
-      />
-      <path
-        d="M11.4 21.4V8.6h5.2a3.7 3.7 0 0 1 0 7.4h-5.2"
-        fill="none"
-        class="stroke-primary"
-        stroke-width="2.6"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-      <path
-        d="M14.2 16l3.6 5.2 4.9-8.6"
-        fill="none"
-        class="stroke-chart-3"
-        stroke-width="2.6"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
+    <img src="/images/realinvoice-mark.svg" alt="RealInvoice" class={["shrink-0", @class]} />
     """
   end
 

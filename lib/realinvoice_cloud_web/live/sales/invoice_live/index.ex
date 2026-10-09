@@ -1,12 +1,12 @@
 defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
   @moduledoc """
-  The invoice list: everything synced up from the billing desks.
+  The invoice list: the office's own invoices and everything the billing desks
+  have synced up.
 
   Filters live in the query string, so a filtered view can be linked, bookmarked
   and reloaded. The rows are a LiveView stream and the view subscribes to
-  `RealinvoiceCloud.Sales`, so an invoice created through
-  `Sales.create_invoice/1` is prepended live — that is the path ingest will
-  take, and it works today even though nothing calls it in production yet.
+  `RealinvoiceCloud.Sales`, so an invoice that desk ingest creates through
+  `Sales.create_invoice/1` is prepended live.
   """
   use RealinvoiceCloudWeb, :live_view
 

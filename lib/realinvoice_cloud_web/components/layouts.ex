@@ -607,9 +607,10 @@ defmodule RealinvoiceCloudWeb.Layouts do
   @doc """
   A single button that flips between the light and dark themes.
 
-  The work happens in the inline script in `root.html.heex`, which runs before
-  first paint, so the preference survives a reload without a flash of the wrong
-  palette and keeps working on dead views such as the login page.
+  The work happens in `assets/js/theme.js`, loaded synchronously in the head of
+  `root.html.heex` so it runs before first paint: the preference survives a
+  reload without a flash of the wrong palette and keeps working on dead views
+  such as the login page.
   """
   def theme_toggle(assigns) do
     ~H"""

@@ -250,8 +250,6 @@ defmodule RealinvoiceCloud.Purchases do
   def bill_outstanding(%PurchaseBill{} = bill),
     do: Decimal.sub(bill.grand_total, to_decimal(bill.paid_total))
 
-  def change_bill(%PurchaseBill{} = bill, attrs \\ %{}), do: PurchaseBill.changeset(bill, attrs)
-
   @doc """
   Records a vendor's bill. Totals come from the lines; the office reference is
   allocated from its number series; the same vendor bill number twice in one

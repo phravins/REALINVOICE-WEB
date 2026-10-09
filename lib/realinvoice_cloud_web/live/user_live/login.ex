@@ -122,17 +122,17 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
         </button>
       </.form>
 
-      <p id="login-legal" class="mt-8 text-xs leading-relaxed text-muted-foreground">
+      <p id="login-legal" class="mt-6 text-[11px] leading-5 text-pretty text-muted-foreground">
         By signing in, you understand and agree to our
         <.link
           id="terms-link"
           navigate={~p"/terms"}
-          class="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+          class="whitespace-nowrap font-medium text-foreground underline decoration-1 underline-offset-2 transition-colors hover:text-primary"
         >Terms of Service</.link>
         and <.link
           id="privacy-link"
           navigate={~p"/privacy"}
-          class="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+          class="whitespace-nowrap font-medium text-foreground underline decoration-1 underline-offset-2 transition-colors hover:text-primary"
         >Privacy Policy</.link>.
       </p>
     </Layouts.auth>
