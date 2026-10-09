@@ -70,12 +70,37 @@ defmodule RealinvoiceCloud.BillingRowActionsTest do
              RealinvoiceCloud.Audit.list_events(%{action: "invoice.cancel"})
   end
 
-  test "cancelling is refused without a reason, for desk invoices, credited ones and non-owners" do
+  test "the owner can cancel a desk invoice; it is kept, marked cancelled" do
+    owner = RealinvoiceCloud.AccountsFixtures.owner_scope()
+    desk = invoice_fixture(%{store_node_id: "POS-01"})
+
+    assert {:ok, cancelled} = Sales.cancel_invoice(owner, desk, "Raised twice at the till")
+    assert cancelled.status == "cancelled"
+    assert Repo.get!(Invoice, desk.id).cancel_reason == "Raised twice at the till"
+  end
+
+  test "an invoice that receipts have settled cannot be cancelled" do
+    owner = RealinvoiceCloud.AccountsFixtures.owner_scope()
+    customer = customer_fixture()
+    invoice = invoice_fixture(%{customer_id: customer.id, payment_type: "Credit"})
+
+    {:ok, _} =
+      RealinvoiceCloud.Sales.Receipts.create_receipt(owner, %{
+        customer_id: customer.id,
+        date: Date.utc_today(),
+        mode: "Cash",
+        amount: "10",
+        allocations: [%{invoice_id: invoice.id, amount: "10"}]
+      })
+
+    assert {:error, :has_receipts} = Sales.cancel_invoice(owner, invoice, "x")
+  end
+
+  test "cancelling is refused without a reason, for credited ones and non-owners" do
     owner = RealinvoiceCloud.AccountsFixtures.owner_scope()
     office = invoice_fixture(%{store_node_id: Sales.cloud_desk()})
 
     assert {:error, :reason_required} = Sales.cancel_invoice(owner, office, " ")
-    assert {:error, :desk_owned} = Sales.cancel_invoice(owner, invoice_fixture(), "x")
 
     assert {:error, :forbidden} =
              Sales.cancel_invoice(

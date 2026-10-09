@@ -297,12 +297,16 @@ defmodule RealinvoiceCloud.Sales do
   end
 
   @doc """
-  Cancels an invoice the office raised. A tax invoice is never deleted: its
-  number stays used, it drops out of every revenue figure, and it is counted
-  as cancelled in GSTR-1 table 13.
+  Cancels an invoice, the office's own or a billing desk's. A tax invoice is
+  never deleted: its number stays used, it drops out of every revenue figure,
+  and it is counted as cancelled in GSTR-1 table 13. A desk invoice cancelled
+  here is reported back to its desk on the next pull
+  (`Connectivity.Outbound`, `invoice_status`); ingest is append-only, so the
+  desk re-sending it never undoes the cancellation.
 
-  Owner only. Refused for a desk's invoice (the desk cancels its own), for one
-  with credit notes against it, and in a locked period.
+  Owner only. Refused for one with credit notes against it (reverse those
+  through the credit note), for one that receipts have settled (cancel the
+  receipt first), and in a locked period.
   """
   def cancel_invoice(%Scope{} = scope, %Invoice{} = invoice, reason) do
     reason = blank_to_nil(reason)
@@ -311,15 +315,15 @@ defmodule RealinvoiceCloud.Sales do
       Permissions.authorize(scope, :cancel_invoice) != :ok ->
         {:error, :forbidden}
 
-      owned_by_desk?(invoice) ->
-        {:error, :desk_owned}
-
       invoice.status == "cancelled" ->
         {:error, :cancelled}
 
       credited?(invoice) or
           Repo.exists?(from c in CreditNote, where: c.original_invoice_id == ^invoice.id) ->
         {:error, :credited}
+
+      RealinvoiceCloud.Sales.Receipts.received_by_invoice([invoice.id]) != %{} ->
+        {:error, :has_receipts}
 
       is_nil(reason) ->
         {:error, :reason_required}

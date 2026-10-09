@@ -98,7 +98,7 @@ defmodule RealinvoiceCloudWeb.Purchases.VendorLive.Form do
             class="sm:col-span-2"
           /> <.field_row field={@form[:active]} label="Active" type="checkbox" />
         </section>
-        
+
         <div class="flex gap-2">
           <.button id="save-vendor" phx-disable-with="Saving…">Save vendor</.button>
           <.link navigate={~p"/vendors"}><.button type="button" variant="ghost">Cancel</.button></.link>

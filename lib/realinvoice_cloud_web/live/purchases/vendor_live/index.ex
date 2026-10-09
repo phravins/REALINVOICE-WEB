@@ -66,12 +66,12 @@ defmodule RealinvoiceCloudWeb.Purchases.VendorLive.Index do
           <.button size="sm"><.icon name="hero-plus" class="mr-1.5 size-4" /> New vendor</.button>
         </.link>
       </:actions>
-      
-      <div class="space-y-5">
+
+      <div class="space-y-3">
         <form id="vendor-filters" phx-change="filter" phx-submit="filter" class="max-w-md">
           <.input name="q" value={@q} placeholder="Name, GSTIN or phone" phx-debounce="300" />
         </form>
-        
+
         <.record_table
           :if={@vendors != []}
           id="vendors"
@@ -82,19 +82,19 @@ defmodule RealinvoiceCloudWeb.Purchases.VendorLive.Index do
             <.link navigate={~p"/bills?#{[vendor_id: v.id]}"} class="font-medium hover:underline">
               {v.name}
             </.link>
-             <span :if={!v.active} class="ml-1.5 text-xs text-tertiary-foreground">inactive</span>
+            <span :if={!v.active} class="ml-1.5 text-xs text-tertiary-foreground">inactive</span>
           </:col>
-          
+
           <:col :let={v} label="GSTIN">{v.gstin || "Unregistered"}</:col>
-          
+
           <:col :let={v} label="State">{v.state}</:col>
-          
+
           <:col :let={v} label="Terms">{v.payment_terms_days} days</:col>
-          
+
           <:col :let={v} label="Vendors to pay" align="right">
             {money(Map.get(@owed, v.id, Decimal.new(0)))}
           </:col>
-          
+
           <:action :let={v}>
             <.row_actions
               edit_path={~p"/vendors/#{v}/edit"}
@@ -106,7 +106,7 @@ defmodule RealinvoiceCloudWeb.Purchases.VendorLive.Index do
             />
           </:action>
         </.record_table>
-        
+
         <.empty_state
           :if={@vendors == []}
           icon="hero-building-storefront"

@@ -118,6 +118,7 @@ This returns changes the desk should apply, oldest first:
 | `customer` | customer id | customers the office created (name, GSTIN, PAN, place of supply, address, mobile, email, credit days) |
 | `item` | item id | items the office created (code, description, HSN/SAC, kind, unit, rate, GST rate) |
 | `payment_status` | invoice id | for **this desk's own** invoices: `invoice_client_id`, `invoice_no`, `net_total`, `received`, `outstanding` |
+| `invoice_status` | invoice id | for **this desk's own** invoices the owner cancelled in the back office: `invoice_client_id`, `invoice_no`, `status` (`"cancelled"`), `cancelled_at`, `cancel_reason`. Mark the local copy cancelled. |
 
 ```json
 {

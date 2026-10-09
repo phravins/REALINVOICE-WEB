@@ -86,8 +86,8 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
           </.button>
         </.link>
       </:actions>
-      
-      <div class="space-y-5">
+
+      <div class="space-y-3">
         <div class="flex flex-wrap items-end justify-between gap-3">
           <form
             id="report-filters"
@@ -97,7 +97,7 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
           >
             <div class="space-y-1.5">
               <.label for="report-from">From</.label>
-              
+
               <.input
                 id="report-from"
                 type="date"
@@ -105,15 +105,15 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
                 value={Date.to_iso8601(@filters["from"])}
               />
             </div>
-            
+
             <div class="space-y-1.5">
               <.label for="report-to">To</.label>
-               <.input id="report-to" type="date" name="to" value={Date.to_iso8601(@filters["to"])} />
+              <.input id="report-to" type="date" name="to" value={Date.to_iso8601(@filters["to"])} />
             </div>
-            
+
             <div class="space-y-1.5">
               <.label for="report-node">Desk</.label>
-              
+
               <.select_input id="report-node" name="node" value={@filters["node"]} prompt="All desks">
                 <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
                   {node}
@@ -121,7 +121,7 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
               </.select_input>
             </div>
           </form>
-          
+
           <div id="report-presets" class="flex flex-wrap gap-1.5">
             <.link
               :for={{label, from, to} <- presets(@today)}
@@ -138,29 +138,29 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
             </.link>
           </div>
         </div>
-        
+
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <.figure label="Documents" value={"#{@report.invoice_count} invoices"}>
             {@report.credit_note_count} credit {if @report.credit_note_count == 1,
               do: "note",
               else: "notes"}
           </.figure>
-          
+
           <.figure label="Taxable value (net)" value={money(total(@report.summary, :taxable))}>
             after credit notes
           </.figure>
-          
+
           <.figure label="Output tax (net)" value={money(total(@report.summary, :tax))}>
             CGST {money_short(total(@report.summary, :cgst))} · SGST {money_short(
               total(@report.summary, :sgst)
             )} · IGST {money_short(total(@report.summary, :igst))}
           </.figure>
-          
+
           <.figure label="Line-level tax check" value={reconciliation_label(@report.reconciliation)}>
             stored invoice tax against tax derived from lines
           </.figure>
         </div>
-        
+
         <div
           :if={@report.missing_hsn != []}
           id="missing-hsn"
@@ -173,7 +173,7 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
                 do: "line has",
                 else: "lines have"} no HSN/SAC code
             </p>
-            
+
             <p class="text-muted-foreground">
               Rule 46 requires one on every tax invoice and table 12 cannot be filed without it. First few: {@report.missing_hsn
               |> Enum.take(4)
@@ -182,7 +182,7 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
             </p>
           </div>
         </div>
-        
+
         <nav
           id="report-sections"
           aria-label="Report sections"
@@ -203,13 +203,14 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
             <span class="ml-1 text-xs text-tertiary-foreground">{section_count(@report, key)}</span>
           </.link>
         </nav>
-        
+
         <p class="text-xs text-tertiary-foreground">{section_note(@section)}</p>
-        
+
         <div :if={@table.rows != []} class="overflow-x-auto rounded-lg border border-border">
           <.table id={"report-table-#{@section}"}>
             <.table_header>
               <.table_row>
+                <.sno_head />
                 <.table_head
                   :for={{label, kind} <- @table.columns}
                   class={
@@ -223,9 +224,10 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
                 </.table_head>
               </.table_row>
             </.table_header>
-            
+
             <.table_body>
               <.table_row :for={row <- @table.rows}>
+                <.sno_cell />
                 <.table_cell
                   :for={{value, {_label, kind}} <- Enum.zip(row, @table.columns)}
                   class={
@@ -235,8 +237,9 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
                   {cell(value, kind)}
                 </.table_cell>
               </.table_row>
-              
+
               <.table_row :if={totals_row?(@table)} class="bg-muted/40 font-medium">
+                <.table_cell></.table_cell>
                 <.table_cell
                   :for={{{_label, kind}, index} <- Enum.with_index(@table.columns)}
                   class={
@@ -249,7 +252,7 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
             </.table_body>
           </.table>
         </div>
-        
+
         <.empty_state
           :if={@table.rows == []}
           icon="hero-document-chart-bar"
@@ -274,9 +277,9 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
     ~H"""
     <div class="rounded-lg border border-border bg-card p-4">
       <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
-      
+
       <p class="mt-1.5 text-base font-semibold tabular-nums">{@value}</p>
-      
+
       <p class="mt-0.5 text-xs text-tertiary-foreground">{render_slot(@inner_block)}</p>
     </div>
     """

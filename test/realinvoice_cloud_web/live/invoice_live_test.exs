@@ -312,12 +312,33 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
       assert Sales.cancelled?(Sales.get_invoice!(invoice.id))
     end
 
-    test "cancel is disabled for a desk invoice", %{conn: conn} do
+    test "the owner can cancel a desk invoice from the list", %{conn: conn} do
       invoice = invoice_fixture(%{store_node_id: "POS-01"})
 
       {:ok, lv, _html} = live(conn, ~p"/invoices")
 
+      lv |> element(~s{#invoice-#{invoice.id} button[phx-click="start_cancel"]}) |> render_click()
+      assert has_element?(lv, "#cancel-invoice-desk-note")
+
+      lv |> form("#cancel-invoice-form", %{"reason" => "Raised twice"}) |> render_submit()
+      assert Sales.cancelled?(Sales.get_invoice!(invoice.id))
+    end
+
+    test "cancel is disabled for an invoice with credit notes", %{conn: conn} do
+      invoice = invoice_fixture(%{store_node_id: "POS-01"})
+      credit_note_fixture(%{original_invoice_id: invoice.id})
+
+      {:ok, lv, _html} = live(conn, ~p"/invoices")
+
       assert has_element?(lv, "#invoice-#{invoice.id} button[aria-label^='Cancel'][disabled]")
+    end
+
+    test "every row is numbered", %{conn: conn} do
+      invoice = invoice_fixture()
+
+      {:ok, lv, _html} = live(conn, ~p"/invoices")
+
+      assert has_element?(lv, "#invoice-#{invoice.id} td.sno-cell")
     end
   end
 end

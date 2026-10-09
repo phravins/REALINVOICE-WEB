@@ -1,4 +1,5 @@
 import "phoenix_html"
+import "./confirm_dialog"
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/realinvoice_cloud"

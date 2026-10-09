@@ -71,12 +71,12 @@ defmodule RealinvoiceCloudWeb.Settings.NumberingLive do
           <input type="hidden" name="doc_type" value={series.doc_type} />
           <div>
             <p class="text-sm font-medium">{NumberSeries.label(series.doc_type)}</p>
-            
+
             <p class="text-xs text-tertiary-foreground tabular-nums">
               Next looks like {NumberSeries.format(series, Date.utc_today(), 1)}
             </p>
           </div>
-           <.field_row field={@forms[series.doc_type][:prefix]} label="Prefix" maxlength="8" />
+          <.field_row field={@forms[series.doc_type][:prefix]} label="Prefix" maxlength="8" />
           <.field_row
             field={@forms[series.doc_type][:padding]}
             label="Digits"

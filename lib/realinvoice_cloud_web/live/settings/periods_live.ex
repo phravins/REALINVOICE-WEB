@@ -78,7 +78,7 @@ defmodule RealinvoiceCloudWeb.Settings.PeriodsLive do
               value={@lock_date && Date.to_iso8601(@lock_date)}
             />
           </div>
-           <.button type="submit" size="sm">Save lock date</.button>
+          <.button type="submit" size="sm">Save lock date</.button>
           <.button
             :if={@lock_date}
             type="submit"
@@ -87,12 +87,14 @@ defmodule RealinvoiceCloudWeb.Settings.PeriodsLive do
             size="sm"
             variant="ghost"
             data-confirm="Unlock the books? Past documents become editable again."
+            data-confirm-tone="danger"
+            data-confirm-ok="Unlock books"
           >
             Unlock
           </.button>
         </form>
       </section>
-      
+
       <section>
         <.section_heading
           title="Financial years"
@@ -102,22 +104,24 @@ defmodule RealinvoiceCloudWeb.Settings.PeriodsLive do
           <.table id="financial-years">
             <.table_header>
               <.table_row>
+                <.sno_head />
                 <.table_head>Year</.table_head>
-                
+
                 <.table_head>Period</.table_head>
-                
+
                 <.table_head>Status</.table_head>
-                
+
                 <.table_head><span class="sr-only">Action</span></.table_head>
               </.table_row>
             </.table_header>
-            
+
             <.table_body>
               <.table_row :for={year <- @years} id={"fy-#{year.id}"}>
+                <.sno_cell />
                 <.table_cell class="font-medium">FY {year.label}</.table_cell>
-                
+
                 <.table_cell>{date(year.starts_on)} – {date(year.ends_on)}</.table_cell>
-                
+
                 <.table_cell>
                   <span :if={year.status == "open"} class="text-muted-foreground">Open</span>
                   <span :if={year.status == "closed"}>
@@ -125,7 +129,7 @@ defmodule RealinvoiceCloudWeb.Settings.PeriodsLive do
                     <span class="text-xs text-tertiary-foreground">by {year.closed_by}</span>
                   </span>
                 </.table_cell>
-                
+
                 <.table_cell class="text-right">
                   <.button
                     :if={year.status == "open"}
@@ -134,10 +138,12 @@ defmodule RealinvoiceCloudWeb.Settings.PeriodsLive do
                     phx-click="close"
                     phx-value-id={year.id}
                     data-confirm={"Close FY #{year.label}? Every office document in it becomes read-only."}
+                    data-confirm-tone="danger"
+                    data-confirm-ok="Close year"
                   >
                     Close year
                   </.button>
-                  
+
                   <.button
                     :if={year.status == "closed"}
                     size="sm"
@@ -145,6 +151,7 @@ defmodule RealinvoiceCloudWeb.Settings.PeriodsLive do
                     phx-click="reopen"
                     phx-value-id={year.id}
                     data-confirm={"Reopen FY #{year.label}? This is recorded in the audit log."}
+                    data-confirm-ok="Reopen year"
                   >
                     Reopen
                   </.button>

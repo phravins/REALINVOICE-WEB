@@ -100,8 +100,8 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Index do
           </.button>
         </.link>
       </:actions>
-      
-      <div class="space-y-6">
+
+      <div class="space-y-3">
         <form
           id="item-filters"
           phx-change="filter"
@@ -110,7 +110,7 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Index do
         >
           <div class="min-w-56 flex-1 space-y-1.5">
             <.label for="filter-q">Search</.label>
-            
+
             <.input
               id="filter-q"
               type="text"
@@ -120,67 +120,69 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Index do
               phx-debounce="300"
             />
           </div>
-          
+
           <div class="space-y-1.5">
             <.label for="filter-node">Node</.label>
-            
+
             <.select_input id="filter-node" name="node" value={@filters["node"]} prompt="All nodes">
               <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
                 {node}
               </option>
             </.select_input>
           </div>
-          
+
           <.button :if={@filtered?} type="button" variant="ghost" phx-click="clear_filters">
             Clear
           </.button>
         </form>
-        
+
         <p class="text-sm text-muted-foreground">
           {@count} {if @count == 1, do: "item", else: "items"}
         </p>
-        
+
         <div :if={@count > 0} class="relative overflow-x-auto">
           <.table>
             <.table_header>
               <.table_row>
+                <.sno_head />
                 <.table_head class="font-normal text-tertiary-foreground">Code</.table_head>
-                
+
                 <.table_head class="font-normal text-tertiary-foreground">Description</.table_head>
-                
+
                 <.table_head class="font-normal text-tertiary-foreground">HSN/SAC</.table_head>
-                
+
                 <.table_head class="font-normal text-tertiary-foreground">UOM</.table_head>
-                
+
                 <.table_head class="text-right font-normal text-tertiary-foreground">
                   Rate
                 </.table_head>
-                
+
                 <.table_head class="text-right font-normal text-tertiary-foreground">Tax</.table_head>
-                
+
                 <.table_head class="text-right font-normal text-tertiary-foreground">
                   Incl. GST
                 </.table_head>
-                
+
                 <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
-                
+
                 <.table_head class="w-24"><span class="sr-only">Actions</span></.table_head>
               </.table_row>
             </.table_header>
-            
+
             <.table_body>
               <.table_row
                 :for={item <- @items}
                 id={"item-#{item.id}"}
               >
+                <.sno_cell />
                 <.table_cell class="font-medium whitespace-nowrap">
                   <.link navigate={~p"/items/#{item}/edit"} class="hover:underline">
                     {item.item_code}
                   </.link>
                 </.table_cell>
-                
+
                 <.table_cell>{item.description || "—"}</.table_cell>
-                
+
                 <.table_cell class="tabular-nums">
                   <span :if={item.hsn_sac}>{item.hsn_sac}</span>
                   <span
@@ -191,23 +193,23 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Index do
                     Missing
                   </span>
                 </.table_cell>
-                
+
                 <.table_cell>{item.uom || "—"}</.table_cell>
-                
+
                 <.table_cell class="text-right whitespace-nowrap">{money(item.rate)}</.table_cell>
-                
+
                 <.table_cell class="text-right whitespace-nowrap">
                   {percent(item.tax_rate)}
                 </.table_cell>
-                
+
                 <.table_cell class="text-right whitespace-nowrap text-muted-foreground">
                   {money(price_with_tax(item))}
                 </.table_cell>
-                
+
                 <.table_cell>
                   <.badge variant="secondary">{item.store_node_id}</.badge>
                 </.table_cell>
-                
+
                 <.table_cell>
                   <.row_actions
                     edit_path={~p"/items/#{item}/edit"}
@@ -222,7 +224,7 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Index do
             </.table_body>
           </.table>
         </div>
-        
+
         <.empty_state
           :if={@count == 0}
           icon="hero-cube"

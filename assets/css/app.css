@@ -336,17 +336,45 @@
   to { opacity: 1; }
 }
 
-/* The sidebar swaps between the app nav and the settings nav; a short slide
-   makes the change of context readable instead of a jump. */
-@keyframes sidebar-swap {
-  from { opacity: 0; transform: translateX(-4px); }
+/* Pages of different heights would otherwise shift sideways as the scrollbar
+   comes and goes, which reads as the sidebar jumping on every navigation. */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Serial numbers. CSS counters rather than an index assign, so the numbering
+   stays right for LiveView streams, live inserts at the top and filtering. */
+tbody {
+  counter-reset: sno;
+}
+
+tbody tr:has(> .sno-cell) {
+  counter-increment: sno;
+}
+
+.sno-cell::before {
+  content: counter(sno);
+}
+
+/* The in-app confirm dialog (assets/js/confirm_dialog.js). */
+#app-confirm::backdrop {
+  background: color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+
+#app-confirm[open] {
+  animation: confirm-in 140ms ease-out;
+}
+
+#app-confirm[open]::backdrop {
+  animation: fade-in 140ms ease-out;
+}
+
+@keyframes confirm-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
 
-.sidebar-swap {
-  animation: sidebar-swap 160ms ease-out;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .sidebar-swap { animation: none; }
+  #app-confirm[open],
+  #app-confirm[open]::backdrop { animation: none; }
 }

@@ -131,13 +131,13 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
               {label}
             </.link>
           </nav>
-          
+
           <p id="live-status" class="flex items-center gap-2 text-xs text-tertiary-foreground">
             <span class="live-dot size-2 rounded-full bg-chart-3" aria-hidden="true" />
             Live · updated {Calendar.strftime(@updated_at, "%H:%M:%S")} UTC
           </p>
         </div>
-        
+
         <section id="owner-summary" aria-label="Your business at a glance">
           <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <.question
@@ -197,7 +197,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             />
           </div>
         </section>
-         <%!-- KPI row --%>
+        <%!-- KPI row --%>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <.kpi
             id="kpi-revenue"
@@ -208,7 +208,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
           >
             <.sparkline values={Enum.map(@data.series, & &1.net)} />
           </.kpi>
-          
+
           <.kpi
             id="kpi-invoices"
             label="Invoices"
@@ -218,7 +218,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
           >
             <.sparkline values={Enum.map(@data.series, & &1.count)} />
           </.kpi>
-          
+
           <.kpi
             id="kpi-gst"
             label="GST collected (net)"
@@ -232,14 +232,14 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             hint={"#{@data.totals.credit_note_count} #{pluralise(@data.totals.credit_note_count, "credit note")} · #{credit_rate(@data.totals)} of billing"}
           />
         </div>
-         <%!-- Revenue trend --%>
+        <%!-- Revenue trend --%>
         <.panel
           title="Daily net revenue"
           description={"#{date(hd(@data.series).date)} – #{date(List.last(@data.series).date)} · hover a day for its figures; the pale column is what was billed before credits"}
         >
           <.column_chart id="revenue-chart" points={@data.series} />
         </.panel>
-        
+
         <div class="grid gap-6 lg:grid-cols-2">
           <.panel title="Revenue by desk" description="Which billing desk took the money.">
             <.hbar_list
@@ -257,7 +257,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
               }
             />
           </.panel>
-          
+
           <.panel
             title="Payment modes"
             description="Credits come off the mode of the invoice they correct."
@@ -269,7 +269,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
               center_label="net"
             />
           </.panel>
-          
+
           <.panel
             title="Output GST"
             description="Tax charged on invoices, less tax reversed by credit notes."
@@ -283,7 +283,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
               ]}
             />
           </.panel>
-          
+
           <.panel
             title="B2B vs B2C"
             description="Registered (GSTIN) against unregistered buyers — how GSTR-1 splits your sales."
@@ -295,7 +295,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
               center_label="B2B"
             />
           </.panel>
-          
+
           <.panel title="Top customers" description="By net billing in this period.">
             <.hbar_list
               id="top-customers"
@@ -311,7 +311,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
               }
             />
           </.panel>
-          
+
           <.panel
             title="Top items"
             description="By taxable value (before GST), after credit-note lines."
@@ -326,7 +326,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             />
           </.panel>
         </div>
-        
+
         <section>
           <.section_heading title="Shortcuts" />
           <div class="flex flex-wrap gap-2">
@@ -335,22 +335,22 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             }>
               <.button variant="outline" size="sm">Today's invoices</.button>
             </.link>
-            
+
             <.link navigate={~p"/invoices/new"}>
               <.button variant="outline" size="sm">New invoice</.button>
             </.link>
-            
+
             <.link navigate={~p"/reports"}>
               <.button variant="outline" size="sm">GST reports</.button>
             </.link>
-            
+
             <.link navigate={~p"/customers"}>
               <.button variant="outline" size="sm">Customers</.button>
             </.link>
           </div>
         </section>
       </div>
-      
+
       <.empty_state
         :if={!@any_invoices?}
         icon="hero-chart-bar-square"
@@ -376,7 +376,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
     <div id={@id} class="flex flex-col rounded-lg border border-border bg-card p-4">
       <div class="flex items-start justify-between gap-2">
         <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
-        
+
         <span
           :if={@delta}
           class={[
@@ -394,11 +394,11 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
           )}
         </span>
       </div>
-      
+
       <p class="mt-1.5 text-xl font-semibold tabular-nums">{@value}</p>
-      
+
       <p :if={@hint} class="mt-0.5 text-xs text-tertiary-foreground">{@hint}</p>
-      
+
       <div :if={@inner_block != []} class="mt-3">{render_slot(@inner_block)}</div>
     </div>
     """
@@ -425,9 +425,9 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
       ]}
     >
       <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
-      
+
       <p class="mt-1 text-base font-semibold tabular-nums">{@value}</p>
-      
+
       <p :if={@hint} class="text-xs text-tertiary-foreground">{@hint}</p>
     </.link>
     """
@@ -442,10 +442,10 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
     <section class="rounded-lg border border-border bg-card p-4 sm:p-5">
       <header class="mb-4">
         <h2 class="text-sm font-medium">{@title}</h2>
-        
+
         <p :if={@description} class="text-xs text-tertiary-foreground">{@description}</p>
       </header>
-       {render_slot(@inner_block)}
+      {render_slot(@inner_block)}
     </section>
     """
   end

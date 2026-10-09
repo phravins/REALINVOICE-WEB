@@ -62,8 +62,8 @@ defmodule RealinvoiceCloudWeb.Purchases.PaymentLive.Index do
           <.button size="sm"><.icon name="hero-plus" class="mr-1.5 size-4" /> Record payment</.button>
         </.link>
       </:actions>
-      
-      <div class="space-y-5">
+
+      <div class="space-y-3">
         <.money_flow_note id="payments-intro" direction="out">
           <span class="font-medium text-foreground">Money out.</span>
           Record money <strong class="font-medium text-foreground">you paid a vendor</strong>
@@ -78,16 +78,16 @@ defmodule RealinvoiceCloudWeb.Purchases.PaymentLive.Index do
             Use receipts →
           </.link>
         </.money_flow_note>
-        
+
         <form id="payment-filters" phx-change="filter" phx-submit="filter" class="max-w-md">
           <.input name="q" value={@q} placeholder="Vendor or payment number" phx-debounce="300" />
         </form>
-        
+
         <p class="text-sm text-muted-foreground">
           {length(@payments)} {if length(@payments) == 1, do: "payment", else: "payments"} ·
           <span class="font-medium text-foreground">Money paid {money(@total)}</span>
         </p>
-        
+
         <.record_table
           :if={@payments != []}
           id="payments"
@@ -98,27 +98,27 @@ defmodule RealinvoiceCloudWeb.Purchases.PaymentLive.Index do
             <span class={["font-medium", p.status == "cancelled" && "line-through"]}>{p.number}</span>
             <span :if={p.status == "cancelled"} class="ml-1 text-xs text-destructive">cancelled</span>
           </:col>
-          
+
           <:col :let={p} label="Date" class="whitespace-nowrap">{date(p.date)}</:col>
-          
+
           <:col :let={p} label="Paid to">{p.vendor.name}</:col>
-          
+
           <:col :let={p} label="Mode">{p.mode}{if p.reference, do: " · #{p.reference}"}</:col>
-          
+
           <:col :let={p} label="Against bills">
             <span class="text-xs text-muted-foreground">
               {p.allocations |> Enum.map_join(", ", & &1.purchase_bill.bill_no)}
             </span>
           </:col>
-          
+
           <:col :let={p} label="TDS deducted by you" align="right">{money(p.tds_amount)}</:col>
-          
+
           <:col :let={p} label="Amount paid" align="right">
             <span class={["font-medium", p.status == "active" && "text-chart-1"]}>
               −{money(p.amount)}
             </span>
           </:col>
-          
+
           <:action :let={p}>
             <form
               :if={p.status == "active" and can?(@current_scope, :delete_records)}
@@ -135,13 +135,15 @@ defmodule RealinvoiceCloudWeb.Purchases.PaymentLive.Index do
                 aria-label={"Cancel payment #{p.number}"}
                 title="Cancel payment"
                 data-confirm={"Cancel #{p.number}? Its bills become unpaid again."}
+                data-confirm-tone="danger"
+                data-confirm-ok="Cancel payment"
               >
                 <.icon name="hero-x-circle" class="size-4" />
               </.button>
             </form>
           </:action>
         </.record_table>
-        
+
         <.empty_state
           :if={@payments == []}
           icon="hero-arrow-up-right"

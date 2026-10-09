@@ -45,7 +45,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       >
         <.icon name="hero-pencil-square" class="size-4" />
       </.link>
-      
+
       <a
         :if={@download_path}
         href={@download_path}
@@ -55,7 +55,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       >
         <.icon name="hero-arrow-down-tray" class="size-4" />
       </a>
-      
+
       <%!-- The tooltip sits on a wrapper: a disabled button takes no pointer
       events, so its own title would never show. --%>
       <span
@@ -72,6 +72,8 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
           phx-click={is_nil(@delete_disabled_reason) && @delete_event}
           phx-value-id={@record_id}
           data-confirm={@confirmation}
+          data-confirm-tone="danger"
+          data-confirm-ok={@delete_verb}
           aria-label={"#{@delete_verb} #{@label}"}
         >
           <.icon name="hero-trash" class="size-4" />
@@ -125,9 +127,9 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         <span :if={@kind == :info} class="hero-information-circle-mini size-4" />
         <span :if={@kind == :error} class="hero-exclamation-circle-mini size-4" /> {@title}
       </p>
-      
+
       <p class={["text-muted-foreground", @title && "mt-1"]}>{msg}</p>
-      
+
       <p class="sr-only">{gettext("close")}</p>
     </div>
     """
@@ -164,9 +166,29 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
           class="size-3.5"
         />
       </span>
-      
+
       <div class="text-muted-foreground">{render_slot(@inner_block)}</div>
     </div>
+    """
+  end
+
+  @doc """
+  The serial-number column: `sno_head/1` in the header row, `sno_cell/1` first
+  in each body row. The number itself comes from a CSS counter (`.sno-cell` in
+  `app.css`), so it stays right for streams, live inserts and filtering.
+  """
+  def sno_head(assigns) do
+    ~H"""
+    <SaladUI.Table.table_head class="sno-col w-12 font-normal text-tertiary-foreground">
+      S.No
+    </SaladUI.Table.table_head>
+    """
+  end
+
+  def sno_cell(assigns) do
+    ~H"""
+    <SaladUI.Table.table_cell class="sno-cell w-12 tabular-nums text-muted-foreground">
+    </SaladUI.Table.table_cell>
     """
   end
 
@@ -183,6 +205,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   attr :rows, :list, required: true
   attr :row_id, :any, default: nil
   attr :row_class, :any, default: nil
+  attr :serial, :boolean, default: true, doc: "show the S.No column first"
 
   slot :col, required: true do
     attr :label, :string
@@ -199,6 +222,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <SaladUI.Table.table id={@id}>
         <SaladUI.Table.table_header>
           <SaladUI.Table.table_row>
+            <.sno_head :if={@serial} />
             <SaladUI.Table.table_head
               :for={col <- @col}
               class={
@@ -210,19 +234,23 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             >
               {col[:label]}
             </SaladUI.Table.table_head>
-            
-            <SaladUI.Table.table_head :if={@action != []} class="w-24">
-              <span class="sr-only">Actions</span>
+
+            <SaladUI.Table.table_head
+              :if={@action != []}
+              class="w-24 text-right font-normal text-tertiary-foreground"
+            >
+              Actions
             </SaladUI.Table.table_head>
           </SaladUI.Table.table_row>
         </SaladUI.Table.table_header>
-        
+
         <SaladUI.Table.table_body>
           <SaladUI.Table.table_row
             :for={row <- @rows}
             id={@row_id && @row_id.(row)}
             class={@row_class && @row_class.(row)}
           >
+            <.sno_cell :if={@serial} />
             <SaladUI.Table.table_cell
               :for={col <- @col}
               class={
@@ -235,12 +263,12 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             >
               {render_slot(col, row)}
             </SaladUI.Table.table_cell>
-            
+
             <SaladUI.Table.table_cell :if={@action != []} class="text-right whitespace-nowrap">
               {render_slot(@action, row)}
             </SaladUI.Table.table_cell>
           </SaladUI.Table.table_row>
-           {render_slot(@foot)}
+          {render_slot(@foot)}
         </SaladUI.Table.table_body>
       </SaladUI.Table.table>
     </div>
@@ -321,9 +349,9 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             />
         <% end %>
       <% end %>
-      
+
       <p :if={@hint} class="text-xs text-tertiary-foreground">{@hint}</p>
-      
+
       <p :for={error <- @errors} class="text-xs text-destructive">{error}</p>
     </div>
     """
@@ -368,7 +396,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       {@rest}
     >
       <option :if={@prompt} value="" selected={@value in [nil, ""]}>{@prompt}</option>
-       {render_slot(@inner_block)}
+      {render_slot(@inner_block)}
     </select>
     """
   end
@@ -454,11 +482,11 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <span class="mb-5 flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <span class={[@icon, "size-6 bg-muted-foreground"]} />
       </span>
-      
+
       <h2 class="text-sm font-medium">{@title}</h2>
-      
+
       <p class="mt-1.5 text-sm text-muted-foreground">{@message}</p>
-      
+
       <p :if={@inner_block != []} class="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
         {render_slot(@inner_block)}
       </p>
@@ -490,7 +518,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-6"
       >
         <dt class="w-48 shrink-0 text-sm text-muted-foreground">{row.label}</dt>
-        
+
         <dd class="min-w-0 text-sm">{render_slot(row)}</dd>
       </div>
     </dl>
@@ -510,7 +538,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <h2 class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">
         {@title}
       </h2>
-      
+
       <p :if={@description} class="mt-1 text-sm text-muted-foreground">{@description}</p>
     </div>
     """

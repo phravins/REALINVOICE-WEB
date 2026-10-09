@@ -296,12 +296,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
         <.sidebar_content
           id={if(@settings?, do: "settings-tabs", else: "app-nav")}
           aria-label={if(@settings?, do: "Settings sections", else: "Main navigation")}
-          class={
-            if(@settings?,
-              do: "sidebar-swap px-2 group-data-[collapsible=icon]:px-0",
-              else: "px-2 group-data-[collapsible=icon]:px-0"
-            )
-          }
+          class="px-2 group-data-[collapsible=icon]:px-0"
         >
           <.sidebar_group :for={{heading, items} <- @nav} class="py-1">
             <div

@@ -10,6 +10,8 @@ defmodule RealinvoiceCloud.Connectivity.Outbound do
       every till bills the same customers and catalogue
     * `payment_status` — for **this desk's own** invoices, what customer
       receipts have settled and what is still owed
+    * `invoice_status` — for **this desk's own** invoices, a cancellation the
+      owner made in the back office, so the desk can mark its copy cancelled
 
   A desk never receives another desk's records. The cursor is opaque to the
   desk (a base64 of the last change's timestamp, kind and id), so the order is
@@ -29,7 +31,13 @@ defmodule RealinvoiceCloud.Connectivity.Outbound do
   alias RealinvoiceCloud.Sales.Receipts
 
   @max_limit 500
-  @ranks %{"company" => 1, "customer" => 2, "item" => 3, "payment_status" => 4}
+  @ranks %{
+    "company" => 1,
+    "customer" => 2,
+    "item" => 3,
+    "payment_status" => 4,
+    "invoice_status" => 5
+  }
   @epoch ~U[1970-01-01 00:00:00Z]
 
   @doc """
@@ -46,7 +54,8 @@ defmodule RealinvoiceCloud.Connectivity.Outbound do
           company(position, limit),
           customers(position, limit),
           items(position, limit),
-          payment_status(node, position, limit)
+          payment_status(node, position, limit),
+          invoice_status(node, position, limit)
         ]
         |> Enum.concat()
         |> Enum.sort_by(&{DateTime.to_unix(&1.updated_at), @ranks[&1.type], &1.cloud_id})
@@ -172,6 +181,27 @@ defmodule RealinvoiceCloud.Connectivity.Outbound do
         net_total: Sales.net_total(invoice),
         received: got,
         outstanding: Receipts.outstanding(invoice, got)
+      })
+    end)
+  end
+
+  # One row per invoice of this desk that the owner cancelled in the office,
+  # stamped with the invoice's updated_at (set by Sales.cancel_invoice/3; ingest
+  # never rewrites a desk invoice, so nothing else moves it).
+  defp invoice_status(%Node{id: node_id}, position, limit) do
+    Invoice
+    |> where([i], i.node_id == ^node_id and i.status == "cancelled")
+    |> after_position(position, "invoice_status")
+    |> order_by([i], asc: i.updated_at, asc: i.id)
+    |> limit(^limit)
+    |> Repo.all()
+    |> Enum.map(fn i ->
+      change("invoice_status", i.id, i.updated_at, %{
+        invoice_client_id: i.client_id,
+        invoice_no: i.invoice_no,
+        status: i.status,
+        cancelled_at: i.cancelled_at,
+        cancel_reason: i.cancel_reason
       })
     end)
   end

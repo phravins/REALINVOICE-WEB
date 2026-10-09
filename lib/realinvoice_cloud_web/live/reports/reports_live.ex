@@ -95,23 +95,23 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
           {label}
         </.link>
       </nav>
-      
+
       <%= if @tab in ["receivables", "payables"] do %>
-        <div class="space-y-6">
+        <div class="space-y-3">
           <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <div class="rounded-lg border border-border p-3 lg:col-span-1">
               <p class="text-xs text-tertiary-foreground">
                 {if @tab == "receivables", do: "Money pending", else: "Vendors to pay"}
               </p>
-              
+
               <p id="ageing-total" class="text-base font-semibold tabular-nums">
                 {money(@ageing.total)}
               </p>
             </div>
-            
+
             <div :for={{key, label} <- Ageing.buckets()} class="rounded-lg border border-border p-3">
               <p class="text-xs text-tertiary-foreground">{label}</p>
-              
+
               <p class={[
                 "text-base font-semibold tabular-nums",
                 (key in [:d90, :over90] and Decimal.gt?(@ageing[key], 0)) && "text-destructive"
@@ -120,7 +120,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
               </p>
             </div>
           </div>
-          
+
           <section>
             <.section_heading title={if @tab == "receivables", do: "By customer", else: "By vendor"} />
             <.record_table :if={@groups != []} id={"#{@tab}-groups"} rows={@groups}>
@@ -128,19 +128,19 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
                 {if @tab == "receivables", do: g.customer.name, else: g.vendor.name}
                 <span class="ml-1 text-xs text-tertiary-foreground">{g.count} open</span>
               </:col>
-              
+
               <:col :let={g} :for={{key, label} <- Ageing.buckets()} label={label} align="right">
                 {money(g.ageing[key])}
               </:col>
-              
+
               <:col :let={g} label="Total" align="right">
                 <span class="font-medium">{money(g.ageing.total)}</span>
               </:col>
             </.record_table>
-            
+
             <p :if={@groups == []} class="text-sm text-muted-foreground">Nothing outstanding.</p>
           </section>
-          
+
           <section :if={@rows != []}>
             <.section_heading title="Open documents, oldest due first" />
             <.record_table id={"#{@tab}-items"} rows={@rows}>
@@ -151,17 +151,17 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
                   <.link navigate={~p"/bills/#{r.bill}"} class="hover:underline">{r.bill.reference}</.link>
                 <% end %>
               </:col>
-              
+
               <:col :let={r} label={if @tab == "receivables", do: "Customer", else: "Vendor"}>
                 {if @tab == "receivables", do: r.customer.name, else: r.vendor.name}
               </:col>
-              
+
               <:col :let={r} label="Due">{date(r.due)}</:col>
-              
+
               <:col :let={r} label="Overdue" align="right">
                 {if r.days_overdue > 0, do: "#{r.days_overdue} days", else: "—"}
               </:col>
-              
+
               <:col :let={r} label="Outstanding" align="right">{money(r.outstanding)}</:col>
             </.record_table>
           </section>
@@ -177,7 +177,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
                 value={Date.to_iso8601(@from)}
               />
             </div>
-            
+
             <div class="space-y-1.5">
               <.label for="exp-to">To</.label><.input
                 id="exp-to"
@@ -187,7 +187,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
               />
             </div>
           </form>
-          
+
           <%= if can?(@current_scope, :export) do %>
             <ul class="divide-y divide-border rounded-lg border border-border">
               <li
@@ -204,7 +204,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
                 >Download CSV</a>
               </li>
             </ul>
-            
+
             <a
               id="export-all"
               href={~p"/exports/all.zip?#{[from: Date.to_iso8601(@from), to: Date.to_iso8601(@to)]}"}
@@ -212,7 +212,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
               <.button><.icon name="hero-archive-box-arrow-down" class="mr-1.5 size-4" />
               Download everything (ZIP)</.button>
             </a>
-            
+
             <p class="text-xs text-tertiary-foreground">
               The ZIP holds every register above and the GSTR-1 working papers for the period. Amounts are plain numbers; dates are DD-MM-YYYY.
             </p>

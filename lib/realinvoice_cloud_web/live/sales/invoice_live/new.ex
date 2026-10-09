@@ -378,7 +378,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
           </.button>
         </.link>
       </:actions>
-      
+
       <.empty_state
         :if={@items == []}
         icon="hero-cube"
@@ -388,7 +388,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
         Add one under <.link navigate={~p"/items/new"} class="underline">Items → New item</.link>,
         or wait for a billing desk to sync its catalogue.
       </.empty_state>
-      
+
       <form
         :if={@items != []}
         id="invoice-form"
@@ -406,21 +406,21 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
             Line items and charged amounts are kept unchanged because this invoice
             was issued by a billing desk or has credit notes.
           </p>
-          
+
           <div :if={@errors != []} class="border-y border-destructive/40 bg-destructive/5 px-4 py-3">
             <p class="text-sm font-medium text-destructive">This invoice was not saved</p>
-            
+
             <ul class="mt-1 list-disc pl-5 text-xs text-destructive">
               <li :for={message <- @errors}>{message}</li>
             </ul>
           </div>
-          
+
           <section>
             <.section_heading title="Invoice" />
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div class="space-y-1.5">
                 <.label for="invoice-customer">Customer</.label>
-                
+
                 <.select_input
                   id="invoice-customer"
                   name="customer_id"
@@ -436,15 +436,15 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                   </option>
                 </.select_input>
               </div>
-              
+
               <div class="space-y-1.5">
                 <.label for="invoice-date">Invoice date</.label>
-                 <.input id="invoice-date" type="date" name="date" value={@form["date"]} required />
+                <.input id="invoice-date" type="date" name="date" value={@form["date"]} required />
               </div>
-              
+
               <div class="space-y-1.5">
                 <.label for="invoice-payment">Payment type</.label>
-                
+
                 <.select_input
                   id="invoice-payment"
                   name="payment_type"
@@ -457,7 +457,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                   >
                     {@form["payment_type"]}
                   </option>
-                  
+
                   <option
                     :for={type <- @payment_types}
                     value={type}
@@ -467,10 +467,10 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                   </option>
                 </.select_input>
               </div>
-              
+
               <div class="space-y-1.5">
                 <.label for="invoice-terms">Payment terms</.label>
-                
+
                 <.select_input id="invoice-terms" name="terms" value={@form["terms"]}>
                   <option
                     :for={{label, value} <- @terms}
@@ -481,10 +481,10 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                   </option>
                 </.select_input>
               </div>
-              
+
               <div class="space-y-1.5">
                 <.label for="invoice-due">Due date</.label>
-                
+
                 <.input
                   id="invoice-due"
                   type="date"
@@ -493,10 +493,10 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                   min={@form["date"]}
                 />
               </div>
-              
+
               <div class="space-y-1.5">
                 <.label for="invoice-reference">Reference / PO</.label>
-                
+
                 <.input
                   id="invoice-reference"
                   type="text"
@@ -506,7 +506,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                   autocomplete="off"
                 />
               </div>
-              
+
               <div class="space-y-1.5">
                 <span class="text-sm font-medium">Reverse charge</span>
                 <label class="flex h-10 items-center gap-2 text-sm text-muted-foreground">
@@ -522,7 +522,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                 </label>
               </div>
             </div>
-            
+
             <p id="tax-regime" class="mt-3 text-xs text-tertiary-foreground">
               <%= cond do %>
                 <% @locked_lines? -> %>
@@ -536,7 +536,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
               <% end %>
             </p>
           </section>
-          
+
           <section>
             <.section_heading
               title="Line items"
@@ -551,37 +551,39 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
               <.table class="min-w-[46rem]">
                 <.table_header>
                   <.table_row>
+                    <.sno_head />
                     <.table_head class="font-normal text-tertiary-foreground">Item</.table_head>
-                    
+
                     <.table_head class="w-20 text-right font-normal text-tertiary-foreground">
                       Qty
                     </.table_head>
-                    
+
                     <.table_head class="w-32 text-right font-normal text-tertiary-foreground">
                       Rate
                     </.table_head>
-                    
+
                     <.table_head class="w-20 text-right font-normal text-tertiary-foreground">
                       Disc %
                     </.table_head>
-                    
+
                     <.table_head class="w-24 text-right font-normal text-tertiary-foreground">
                       Tax %
                     </.table_head>
-                    
+
                     <.table_head class="w-32 text-right font-normal text-tertiary-foreground">
                       Line total
                     </.table_head>
-                    
+
                     <.table_head class="w-10"><span class="sr-only">Remove</span></.table_head>
                   </.table_row>
                 </.table_header>
-                
+
                 <.table_body>
                   <.table_row
                     :for={{line, index} <- Enum.with_index(@lines)}
                     id={"line-#{line.key}"}
                   >
+                    <.sno_cell />
                     <.table_cell class="min-w-56">
                       <.select_input
                         id={"line-#{line.key}-item"}
@@ -598,14 +600,14 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                           {item.description || item.item_code}
                         </option>
                       </.select_input>
-                      
+
                       <p
                         :if={line_item_hsn(@items, line.item_id)}
                         class="mt-1 text-xs text-tertiary-foreground tabular-nums"
                       >
                         HSN/SAC {line_item_hsn(@items, line.item_id)}
                       </p>
-                      
+
                       <p
                         :if={line.item_id not in [nil, ""] && !line_item_hsn(@items, line.item_id)}
                         class="mt-1 text-xs text-destructive"
@@ -613,7 +615,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                         No HSN/SAC on this item — add one in Items before issuing.
                       </p>
                     </.table_cell>
-                    
+
                     <.table_cell>
                       <.input
                         id={"line-#{line.key}-qty"}
@@ -626,7 +628,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                         disabled={@locked_lines?}
                       />
                     </.table_cell>
-                    
+
                     <.table_cell>
                       <.input
                         id={"line-#{line.key}-rate"}
@@ -639,7 +641,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                         disabled={@locked_lines?}
                       />
                     </.table_cell>
-                    
+
                     <.table_cell>
                       <.input
                         id={"line-#{line.key}-discount"}
@@ -653,7 +655,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                         disabled={@locked_lines?}
                       />
                     </.table_cell>
-                    
+
                     <.table_cell>
                       <.input
                         id={"line-#{line.key}-tax"}
@@ -667,11 +669,11 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                         disabled={@locked_lines?}
                       />
                     </.table_cell>
-                    
+
                     <.table_cell class="text-right whitespace-nowrap">
                       {money(line_total(line, @locked_lines?))}
                     </.table_cell>
-                    
+
                     <.table_cell>
                       <.button
                         :if={!@locked_lines?}
@@ -689,7 +691,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
                 </.table_body>
               </.table>
             </div>
-            
+
             <.button
               :if={!@locked_lines?}
               id="add-line"
@@ -702,7 +704,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
               <.icon name="hero-plus" class="mr-1.5 size-4" /> Add line
             </.button>
           </section>
-          
+
           <section>
             <.section_heading
               title="Notes"
@@ -717,7 +719,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
             >{@form["notes"]}</textarea>
           </section>
         </div>
-        
+
         <aside class="max-w-md 2xl:sticky 2xl:top-24 2xl:max-w-none 2xl:self-start">
           <.section_heading title="Summary" />
           <dl
@@ -729,67 +731,67 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">Discount</dt>
-              
+
               <dd id="discount-total" class="text-sm">−{money(@totals.discount_total)}</dd>
             </div>
-            
+
             <div class="flex items-baseline justify-between gap-6 py-3">
               <dt class="text-sm text-muted-foreground">Taxable value</dt>
-              
+
               <dd id="taxable-value" class="text-sm">{money(@totals.subtotal)}</dd>
             </div>
-            
+
             <div
               :if={Decimal.gt?(@totals.cgst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">CGST</dt>
-              
+
               <dd id="cgst" class="text-sm">{money(@totals.cgst)}</dd>
             </div>
-            
+
             <div
               :if={Decimal.gt?(@totals.sgst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">SGST</dt>
-              
+
               <dd id="sgst" class="text-sm">{money(@totals.sgst)}</dd>
             </div>
-            
+
             <div
               :if={Decimal.gt?(@totals.igst, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">IGST</dt>
-              
+
               <dd id="igst" class="text-sm">{money(@totals.igst)}</dd>
             </div>
-            
+
             <div
               :if={@totals[:round_off] && !Decimal.eq?(@totals.round_off, 0)}
               class="flex items-baseline justify-between gap-6 py-3"
             >
               <dt class="text-sm text-muted-foreground">Round off</dt>
-              
+
               <dd id="round-off" class="text-sm">
                 {if Decimal.negative?(@totals.round_off), do: "−", else: "+"}{money(
                   Decimal.abs(@totals.round_off)
                 )}
               </dd>
             </div>
-            
+
             <div class="flex items-baseline justify-between gap-6 py-3">
               <dt class="text-sm font-medium">Grand total</dt>
-              
+
               <dd id="grand-total" class="text-base font-semibold">{money(@totals.grand_total)}</dd>
             </div>
           </dl>
-          
+
           <p id="amount-in-words" class="mt-3 text-xs leading-relaxed text-muted-foreground">
             {amount_in_words(@totals.grand_total)}
           </p>
-          
+
           <p
             :if={@form["due_date"] not in [nil, ""]}
             id="due-summary"
@@ -797,16 +799,16 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.New do
           >
             Due {due_label(@form["due_date"])}
           </p>
-          
+
           <div class="mt-6 flex flex-col gap-2">
             <.button id="save-invoice" disabled={!@billable?} phx-disable-with="Saving…">
               {if @invoice, do: "Save changes", else: "Raise invoice"}
             </.button>
-            
+
             <.link navigate={~p"/invoices"}>
               <.button type="button" variant="ghost" class="w-full">Cancel</.button>
             </.link>
-            
+
             <p :if={!@billable?} class="text-xs text-tertiary-foreground">
               Choose an item on at least one line.
             </p>

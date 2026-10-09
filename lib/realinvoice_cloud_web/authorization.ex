@@ -13,7 +13,10 @@ defmodule RealinvoiceCloudWeb.Authorization do
   def refusal(:forbidden), do: "Your role does not allow that."
   def refusal(:period_locked), do: "That date is in a locked period. Ask the owner to unlock it."
   def refusal(:cancelled), do: "This invoice has been cancelled and cannot be changed."
-  def refusal(:desk_owned), do: "This invoice belongs to a billing desk; cancel it at the desk."
+
+  def refusal(:has_receipts),
+    do: "Receipts have been recorded against this invoice. Cancel those receipts first."
+
   def refusal(:credited), do: "This invoice has credit notes against it and cannot be cancelled."
   def refusal(:reason_required), do: "Give a reason for the cancellation."
   def refusal(:not_found), do: "That record no longer exists."

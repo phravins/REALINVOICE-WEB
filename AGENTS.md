@@ -44,8 +44,10 @@ Put new code in the folder of its domain. Module names match their paths.
   edited or cancelled. Call `Company.ensure_open/1` in every such write. Desk
   ingest is still accepted but flagged `posted_after_lock`.
 - **A tax invoice is cancelled, never deleted** (`Sales.cancel_invoice/3`,
-  owner only, office invoices only). Cancelled invoices count towards no
-  figure: filter `status == "issued"` in any revenue or GST query.
+  owner only; refused once credit notes or receipts are recorded against it).
+  A desk invoice cancelled in the office is reported to its desk through
+  `Outbound` (`invoice_status`). Cancelled invoices count towards no figure:
+  filter `status == "issued"` in any revenue or GST query.
 - **Never recompute a desk's GST figures.** Desk subtotal and CGST/SGST/IGST are
   stored as sent. `Gst.Tax` prices only the office's own invoices and the
   purchase bills entered here. Derived per-line tax (GSTR-1 HSN and rate tables)
@@ -86,7 +88,8 @@ Put new code in the folder of its domain. Module names match their paths.
   Ingest is idempotent, invoices and credit notes are append-only, and the desk
   identity comes from the credentials, never the payload.
 - `Outbound` (pull) returns only office records, the company profile, and
-  payment status for the requesting desk's own invoices.
+  payment status and office cancellations for the requesting desk's own
+  invoices.
 
 ### UI conventions
 

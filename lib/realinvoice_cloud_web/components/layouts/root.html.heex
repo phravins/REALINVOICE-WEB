@@ -12,12 +12,69 @@
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script phx-track-static type="text/javascript" src={~p"/assets/js/theme.js"}>
     </script>
-    
+
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
   </head>
-  
+
   <body class="bg-background text-foreground antialiased">
     {@inner_content}
+    <%!-- The app's confirm box, opened by assets/js/confirm_dialog.js for any
+    element with data-confirm instead of the browser's own confirm(). It lives
+    outside the LiveView container so a patch never removes it. --%>
+    <dialog
+      id="app-confirm"
+      aria-labelledby="app-confirm-title"
+      aria-describedby="app-confirm-message"
+      class="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-background p-0 text-foreground shadow-xl"
+    >
+      <form method="dialog" class="p-5">
+        <div class="flex items-start gap-3">
+          <span
+            data-confirm-icon="default"
+            class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground"
+          >
+            <.icon name="hero-question-mark-circle" class="size-5" />
+          </span>
+          <span
+            data-confirm-icon="danger"
+            hidden
+            class="flex size-8 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive"
+          >
+            <.icon name="hero-exclamation-triangle" class="size-5" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <h2 id="app-confirm-title" class="text-sm font-semibold">Please confirm</h2>
+            <p id="app-confirm-message" class="mt-1 text-sm text-muted-foreground"></p>
+          </div>
+        </div>
+
+        <div class="mt-5 flex justify-end gap-2">
+          <.button
+            type="submit"
+            value="cancel"
+            variant="outline"
+            size="sm"
+            id="app-confirm-cancel"
+          >
+            Cancel
+          </.button>
+          <.button type="submit" value="ok" size="sm" id="app-confirm-ok" data-tone="default">
+            Confirm
+          </.button>
+          <.button
+            type="submit"
+            value="ok"
+            variant="destructive"
+            size="sm"
+            id="app-confirm-ok-danger"
+            data-tone="danger"
+            hidden
+          >
+            Confirm
+          </.button>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>

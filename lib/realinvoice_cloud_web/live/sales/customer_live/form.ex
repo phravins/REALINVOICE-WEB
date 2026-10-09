@@ -151,7 +151,7 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
           </.button>
         </.link>
       </:actions>
-      
+
       <div class="grid max-w-5xl gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div class="space-y-8">
           <div
@@ -159,13 +159,13 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
             class="border-y border-border bg-muted/50 px-4 py-3"
           >
             <p class="text-sm font-medium">This record belongs to {@customer.store_node_id}</p>
-            
+
             <p class="mt-1 text-xs text-muted-foreground">
               You can correct it here, but that desk owns the record: the next time it
               syncs this customer, its version wins and your change is replaced.
             </p>
           </div>
-          
+
           <.form
             for={@form}
             id="customer-form"
@@ -178,7 +178,7 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
               <div class="grid gap-5 sm:grid-cols-2">
                 <.form_item class="sm:col-span-2">
                   <.form_label field={@form[:name]}>Name</.form_label>
-                  
+
                   <.form_control>
                     <.input
                       field={@form[:name]}
@@ -187,36 +187,36 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
                       phx-mounted={JS.focus()}
                     />
                   </.form_control>
-                   <.form_message field={@form[:name]} />
+                  <.form_message field={@form[:name]} />
                 </.form_item>
-                
+
                 <.form_item>
                   <.form_label field={@form[:mobile]}>Mobile</.form_label>
-                  
+
                   <.form_control>
                     <.input field={@form[:mobile]} type="tel" placeholder="+91 98400 11223" />
                   </.form_control>
-                   <.form_message field={@form[:mobile]} />
+                  <.form_message field={@form[:mobile]} />
                 </.form_item>
-                
+
                 <.form_item class="sm:col-span-2">
                   <.form_label field={@form[:address]}>Billing address</.form_label>
-                  
+
                   <.form_control>
                     <.textarea
                       field={@form[:address]}
                       rows="3"
                     />
                   </.form_control>
-                  
+
                   <.form_description>
                     Printed under "Bill to" — a tax invoice must carry the recipient's address.
                   </.form_description>
-                   <.form_message field={@form[:address]} />
+                  <.form_message field={@form[:address]} />
                 </.form_item>
               </div>
             </section>
-            
+
             <section>
               <.section_heading
                 title="Tax registration"
@@ -225,7 +225,7 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
               <div class="grid gap-5 sm:grid-cols-2">
                 <.form_item>
                   <.form_label field={@form[:gstin]}>GSTIN</.form_label>
-                  
+
                   <.form_control>
                     <.input
                       field={@form[:gstin]}
@@ -236,16 +236,16 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
                       class="uppercase"
                     />
                   </.form_control>
-                  
+
                   <.form_description :if={@pan}>
                     PAN {@pan}<span :if={@gstin_state}> · registered in {@gstin_state}</span>
                   </.form_description>
-                   <.form_message field={@form[:gstin]} />
+                  <.form_message field={@form[:gstin]} />
                 </.form_item>
-                
+
                 <.form_item>
                   <.form_label field={@form[:place_of_supply]}>Place of supply</.form_label>
-                  
+
                   <.form_control>
                     <.select_input
                       id={@form[:place_of_supply].id}
@@ -262,33 +262,33 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
                       </option>
                     </.select_input>
                   </.form_control>
-                  
+
                   <.form_description :if={@mismatch?}>
                     The GSTIN is registered in {@gstin_state}. That is fine if the goods
                     or services are supplied in {@place}.
                   </.form_description>
-                   <.form_message field={@form[:place_of_supply]} />
+                  <.form_message field={@form[:place_of_supply]} />
                 </.form_item>
               </div>
             </section>
-            
+
             <div class="flex gap-2">
               <.button id="save-customer" phx-disable-with="Saving…">
                 {if @live_action == :new, do: "Add customer", else: "Save changes"}
               </.button>
-              
+
               <.link navigate={back_path(@live_action, @customer)}>
                 <.button type="button" variant="ghost">Cancel</.button>
               </.link>
             </div>
           </.form>
         </div>
-        
+
         <aside id="tax-treatment" class="h-fit border-y border-border py-5 lg:mt-[1.85rem]">
           <p class="text-2xs font-semibold tracking-wider text-faint-foreground uppercase">
             How they are taxed
           </p>
-          
+
           <%= cond do %>
             <% @place in [nil, ""] -> %>
               <p class="mt-2 text-sm text-tertiary-foreground">
@@ -296,14 +296,14 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
               </p>
             <% Tax.intra_state?(@place) -> %>
               <p class="mt-2 text-base font-semibold">CGST + SGST</p>
-              
+
               <p class="mt-1 text-xs text-muted-foreground">
                 {@place} is your home state, so the tax is split evenly between the
                 centre and the state.
               </p>
             <% true -> %>
               <p class="mt-2 text-base font-semibold">IGST</p>
-              
+
               <p class="mt-1 text-xs text-muted-foreground">
                 {@place} is outside {@home_state}, so the whole tax is charged as IGST.
               </p>

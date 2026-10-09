@@ -149,7 +149,7 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
           <.icon name="hero-plus" class="mr-1.5 size-4" /> Register new node
         </.button>
       </:actions>
-      
+
       <div class="max-w-6xl space-y-10">
         <.issued_token_panel :if={@issued} node={@issued_node} credentials={@issued} />
         <.registration_form :if={@registering?} form={@form} />
@@ -162,22 +162,24 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
             <.table>
               <.table_header>
                 <.table_row>
+                  <.sno_head />
                   <.table_head class="font-normal text-tertiary-foreground">Name</.table_head>
-                  
+
                   <.table_head class="font-normal text-tertiary-foreground">Status</.table_head>
-                  
+
                   <.table_head class="font-normal text-tertiary-foreground">Last seen</.table_head>
-                  
+
                   <.table_head class="font-normal text-tertiary-foreground">Registered</.table_head>
-                  
+
                   <.table_head class="text-right font-normal text-tertiary-foreground">
                     Actions
                   </.table_head>
                 </.table_row>
               </.table_header>
-              
+
               <.table_body>
                 <.table_row :for={node <- @nodes}>
+                  <.sno_cell />
                   <.table_cell class="align-middle font-medium">
                     <div class="flex items-center gap-2 whitespace-nowrap">
                       <span>{node.name}</span>
@@ -190,24 +192,24 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
                       </span>
                     </div>
                   </.table_cell>
-                  
+
                   <.table_cell class="align-middle">
                     <.badge variant={if node.status == "active", do: "secondary", else: "outline"}>
                       {node.status}
                     </.badge>
                   </.table_cell>
-                  
+
                   <.table_cell class="whitespace-nowrap align-middle">
                     <span :if={node.last_seen_at}>{datetime(node.last_seen_at)}</span>
                     <span :if={is_nil(node.last_seen_at)} class="text-muted-foreground">
                       never synced
                     </span>
                   </.table_cell>
-                  
+
                   <.table_cell class="whitespace-nowrap align-middle text-muted-foreground">
                     {datetime(node.inserted_at)}
                   </.table_cell>
-                  
+
                   <.table_cell class="align-middle">
                     <div class="flex items-center justify-end gap-1 whitespace-nowrap">
                       <.button
@@ -218,10 +220,11 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
                         phx-value-id={node.id}
                         phx-value-mode="signed"
                         data-confirm={"Require signed requests from #{node.name}? Do this only after its desktop app has been updated and given its signing secret."}
+                        data-confirm-ok="Require signing"
                       >
                         Require signing
                       </.button>
-                      
+
                       <.button
                         :if={node.status == "active"}
                         variant="ghost"
@@ -229,10 +232,11 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
                         phx-click="rotate"
                         phx-value-id={node.id}
                         data-confirm={"Issue new credentials for #{node.name}? The current ones keep working for 24 hours."}
+                        data-confirm-ok="Rotate credentials"
                       >
                         Rotate credentials
                       </.button>
-                      
+
                       <.button
                         :if={node.status == "active"}
                         variant="ghost"
@@ -240,10 +244,12 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
                         phx-click="revoke"
                         phx-value-id={node.id}
                         data-confirm={"Revoke #{node.name}? Its token stops working immediately."}
+                        data-confirm-tone="danger"
+                        data-confirm-ok="Revoke"
                       >
                         Revoke
                       </.button>
-                      
+
                       <.button
                         :if={node.status == "revoked"}
                         variant="ghost"
@@ -259,7 +265,7 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
               </.table_body>
             </.table>
           </div>
-          
+
           <.empty_state
             :if={@nodes == []}
             icon="hero-server-stack"
@@ -288,26 +294,26 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
       <div class="flex items-start justify-between gap-4">
         <div>
           <h2 class="text-sm font-semibold">Credentials for {@node.name}</h2>
-          
+
           <p class="mt-1 text-sm text-muted-foreground">
             Enter both into the desk's sync settings now. They are not stored readably
             and cannot be shown again — if they are lost, rotate the desk's credentials.
           </p>
         </div>
-         <.button variant="ghost" size="sm" phx-click="dismiss_token">Done</.button>
+        <.button variant="ghost" size="sm" phx-click="dismiss_token">Done</.button>
       </div>
-      
+
       <p class="mt-4 text-xs text-tertiary-foreground">API token</p>
-      
+
       <p
         id="issued-token-value"
         class="mt-1 overflow-x-auto rounded border border-border bg-background px-3 py-2 font-mono text-sm select-all"
       >
         {@credentials.token}
       </p>
-      
+
       <p class="mt-3 text-xs text-tertiary-foreground">Signing secret</p>
-      
+
       <p
         id="issued-secret-value"
         class="mt-1 overflow-x-auto rounded border border-border bg-background px-3 py-2 font-mono text-sm select-all"
@@ -336,7 +342,7 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
       >
         <.form_item class="min-w-64 flex-1">
           <.form_label field={@form[:name]}>Name</.form_label>
-          
+
           <.form_control>
             <.input
               field={@form[:name]}
@@ -346,9 +352,9 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
               phx-mounted={JS.focus()}
             />
           </.form_control>
-           <.form_message field={@form[:name]} />
+          <.form_message field={@form[:name]} />
         </.form_item>
-        
+
         <div class="flex gap-2 pt-7">
           <.button phx-disable-with="Registering…">Register</.button>
           <.button type="button" variant="ghost" phx-click="cancel_registration">Cancel</.button>

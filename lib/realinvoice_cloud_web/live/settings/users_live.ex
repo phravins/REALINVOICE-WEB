@@ -103,23 +103,25 @@ defmodule RealinvoiceCloudWeb.Settings.UsersLive do
           <.table id="users">
             <.table_header>
               <.table_row>
+                <.sno_head />
                 <.table_head>Person</.table_head>
-                
+
                 <.table_head>Role</.table_head>
-                
+
                 <.table_head>Status</.table_head>
-                
+
                 <.table_head><span class="sr-only">Actions</span></.table_head>
               </.table_row>
             </.table_header>
-            
+
             <.table_body>
               <.table_row :for={user <- @users} id={"user-#{user.id}"}>
+                <.sno_cell />
                 <.table_cell>
                   <span class="font-medium">{user.name || user.email}</span>
                   <span :if={user.name} class="block text-xs text-tertiary-foreground">{user.email}</span>
                 </.table_cell>
-                
+
                 <.table_cell>
                   <%= if user.id == @current_scope.user.id do %>
                     {Permissions.label(user.role)}
@@ -144,12 +146,12 @@ defmodule RealinvoiceCloudWeb.Settings.UsersLive do
                     </form>
                   <% end %>
                 </.table_cell>
-                
+
                 <.table_cell>
                   <span :if={user.active} class="text-muted-foreground">Active</span>
                   <span :if={!user.active} class="text-destructive">Deactivated</span>
                 </.table_cell>
-                
+
                 <.table_cell class="text-right">
                   <.button
                     :if={user.id != @current_scope.user.id}
@@ -161,6 +163,8 @@ defmodule RealinvoiceCloudWeb.Settings.UsersLive do
                     data-confirm={
                       if user.active, do: "Deactivate #{user.email}? They are signed out at once."
                     }
+                    data-confirm-tone="danger"
+                    data-confirm-ok="Deactivate"
                   >
                     {if user.active, do: "Deactivate", else: "Reactivate"}
                   </.button>
@@ -170,7 +174,7 @@ defmodule RealinvoiceCloudWeb.Settings.UsersLive do
           </.table>
         </div>
       </section>
-      
+
       <section>
         <.section_heading
           title="Add a person"
@@ -199,7 +203,7 @@ defmodule RealinvoiceCloudWeb.Settings.UsersLive do
                 — {Permissions.description(role)}
               </li>
             </ul>
-             <.button id="create-user" phx-disable-with="Adding…">Add person</.button>
+            <.button id="create-user" phx-disable-with="Adding…">Add person</.button>
           </div>
         </.form>
       </section>

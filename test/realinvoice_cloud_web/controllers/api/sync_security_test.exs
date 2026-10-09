@@ -256,6 +256,29 @@ defmodule RealinvoiceCloudWeb.Api.SyncSecurityTest do
       refute Enum.any?(changes, &(&1["type"] == "payment_status"))
     end
 
+    test "tells a desk when the owner cancels one of its invoices, and only that desk" do
+      {mine, creds} = signed_node()
+      other = node_fixture()
+
+      ours = invoice_fixture(%{node_id: mine.id, client_id: "inv-cancel-1"})
+      theirs = invoice_fixture(%{node_id: other.id, client_id: "inv-cancel-2"})
+
+      {:ok, _} = RealinvoiceCloud.Sales.cancel_invoice(owner_scope(), ours, "Duplicate")
+      {:ok, _} = RealinvoiceCloud.Sales.cancel_invoice(owner_scope(), theirs, "Duplicate")
+
+      changes = json_response(get_signed(creds, "limit=500"), 200)["changes"]
+
+      assert [
+               %{
+                 "data" => %{
+                   "invoice_client_id" => "inv-cancel-1",
+                   "status" => "cancelled",
+                   "cancel_reason" => "Duplicate"
+                 }
+               }
+             ] = Enum.filter(changes, &(&1["type"] == "invoice_status"))
+    end
+
     test "rejects a forged cursor" do
       {_node, creds} = signed_node()
       assert json_response(get_signed(creds, "cursor=not-a-cursor"), 400)["error"] == "bad_cursor"
