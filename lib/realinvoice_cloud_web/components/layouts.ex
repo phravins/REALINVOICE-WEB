@@ -383,6 +383,8 @@ defmodule RealinvoiceCloudWeb.Layouts do
   slot :inner_block, required: true
 
   def auth(assigns) do
+    assigns = assign(assigns, :version, app_version())
+
     ~H"""
     <div class="flex min-h-svh flex-col bg-background">
       <header class="flex items-center justify-between gap-4 px-5 py-4 sm:px-8">
@@ -400,19 +402,25 @@ defmodule RealinvoiceCloudWeb.Layouts do
       </header>
 
       <main class={[
-        "flex flex-1 justify-center px-6 pb-16",
-        if(@wide, do: "pt-8 sm:pt-12", else: "pt-[12vh]")
+        "flex flex-1 justify-center px-6",
+        if(@wide, do: "pt-8 pb-16 sm:pt-12", else: "items-center py-10")
       ]}>
         <div class={["w-full", if(@wide, do: "max-w-2xl", else: "max-w-[20rem]")]}>
           {render_slot(@inner_block)}
         </div>
       </main>
+
+      <footer id="app-version" class="pb-5 text-center text-xs font-semibold text-muted-foreground">
+        v{@version}
+      </footer>
     </div>
     <%!-- Top-right here: nothing else is up there to cover, and a "you must
     log in" notice should be the first thing seen on arrival. --%>
     <.flash_group flash={@flash} placement="top" />
     """
   end
+
+  defp app_version, do: to_string(Application.spec(:realinvoice_cloud, :vsn))
 
   attr :item, :map, required: true
   attr :active, :atom, default: nil
