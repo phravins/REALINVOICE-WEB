@@ -122,9 +122,18 @@ defmodule RealinvoiceCloudWeb.UserLive.Login do
         </button>
       </.form>
 
-      <p class="mt-8 text-xs leading-relaxed text-muted-foreground">
-        Accounts are created by the business owner under <span class="font-medium text-foreground">Settings → Users &amp; roles</span>.
-        There is no public sign-up.
+      <p id="login-legal" class="mt-8 text-xs leading-relaxed text-muted-foreground">
+        By signing in, you understand and agree to our
+        <.link
+          id="terms-link"
+          navigate={~p"/terms"}
+          class="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+        >Terms of Service</.link>
+        and <.link
+          id="privacy-link"
+          navigate={~p"/privacy"}
+          class="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+        >Privacy Policy</.link>.
       </p>
     </Layouts.auth>
     """

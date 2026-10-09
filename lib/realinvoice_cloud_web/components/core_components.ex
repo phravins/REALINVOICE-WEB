@@ -175,8 +175,8 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   end
 
   @doc """
-  The RealInvoice mark: a tilted paper invoice with a torn edge and a ₹, on a
-  brand tile, with a green "verified" check. Drawn from the theme tokens so it
+  The RealInvoice mark: an "R" drawn on a torn-edged receipt, its leg turning
+  into a green "verified" tick, on the brand tile. Drawn from the theme tokens so it
   follows light and dark; `priv/static/images/realinvoice-mark.svg` is the same
   drawing in fixed colours for the browser tab.
 
@@ -186,56 +186,41 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def brand_mark(assigns) do
     ~H"""
-    <svg
-      viewBox="0 0 32 32"
-      class={["shrink-0", @class]}
-      role="img"
-      aria-label="RealInvoice"
-    >
+    <svg viewBox="0 0 32 32" class={["shrink-0", @class]} role="img" aria-label="RealInvoice">
       <defs>
         <linearGradient id="ri-mark-tile" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" style="stop-color: color-mix(in oklab, var(--primary) 88%, white)" />
-          <stop offset="1" style="stop-color: color-mix(in oklab, var(--primary) 80%, black)" />
+          <stop offset="0" style="stop-color: color-mix(in oklab, var(--primary) 92%, white)" />
+          <stop offset="1" style="stop-color: color-mix(in oklab, var(--primary) 76%, black)" />
         </linearGradient>
-        <clipPath id="ri-mark-clip"><rect width="32" height="32" rx="8" /></clipPath>
+        <clipPath id="ri-mark-clip"><rect width="32" height="32" rx="9" /></clipPath>
       </defs>
-      <rect width="32" height="32" rx="8" fill="url(#ri-mark-tile)" />
+      <rect width="32" height="32" rx="9" fill="url(#ri-mark-tile)" />
       <g clip-path="url(#ri-mark-clip)">
-        <circle cx="27" cy="4" r="10" fill="white" opacity=".12" />
-        <path d="M0 26.5c5-1.6 9.5-.6 14 .8s9 1.7 18 .2V32H0z" fill="black" opacity=".08" />
+        <circle cx="4" cy="2" r="12" fill="white" opacity=".1" />
       </g>
-      <g transform="rotate(-7 15 15.5)">
-        <path
-          d="M8.2 5.2h10.3l4.3 4.3v15.3l-1.9-1.2-1.9 1.2-1.9-1.2-1.9 1.2-1.9-1.2-1.9 1.2-1.9-1.2-1.9 1.2V6.5a1.3 1.3 0 0 1 1.3-1.3Z"
-          fill="black"
-          opacity=".18"
-          transform="translate(.6 .8)"
-        />
-        <path
-          d="M8.2 5.2h10.3l4.3 4.3v15.3l-1.9-1.2-1.9 1.2-1.9-1.2-1.9 1.2-1.9-1.2-1.9 1.2-1.9-1.2-1.9 1.2V6.5a1.3 1.3 0 0 1 1.3-1.3Z"
-          fill="white"
-        />
-        <path
-          d="M18.5 5.2v3.1a1.2 1.2 0 0 0 1.2 1.2h3.1Z"
-          style="fill: color-mix(in oklab, var(--primary) 22%, white)"
-        />
-        <rect x="9.3" y="8.2" width="5.6" height="1.5" rx=".75" class="fill-primary" opacity=".35" />
-        <rect x="9.3" y="11" width="8.4" height="1.5" rx=".75" class="fill-primary" opacity=".35" />
-        <path
-          d="M10 14.6h5.6M10 16.6h5.6M11.4 14.6c2.6 0 2.6 4.1 0 4.1h-.9l3.6 3.3"
-          fill="none"
-          class="stroke-primary"
-          stroke-width="1.35"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </g>
-      <circle cx="23.2" cy="22.6" r="5.4" class="fill-chart-3" stroke="white" stroke-width="1.6" />
       <path
-        d="m20.9 22.7 1.6 1.6 3-3.2"
+        d="M8.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v21.2l-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5V6a1.5 1.5 0 0 1 1.5-1.5Z"
+        fill="black"
+        opacity=".2"
+        transform="translate(.5 .9)"
+      />
+      <path
+        d="M8.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v21.2l-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5-2.1-1.5-2.1 1.5V6a1.5 1.5 0 0 1 1.5-1.5Z"
+        fill="white"
+      />
+      <path
+        d="M11.4 21.4V8.6h5.2a3.7 3.7 0 0 1 0 7.4h-5.2"
         fill="none"
-        stroke="white"
-        stroke-width="1.7"
+        class="stroke-primary"
+        stroke-width="2.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <path
+        d="M14.2 16l3.6 5.2 4.9-8.6"
+        fill="none"
+        class="stroke-chart-3"
+        stroke-width="2.6"
         stroke-linecap="round"
         stroke-linejoin="round"
       />

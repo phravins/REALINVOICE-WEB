@@ -16,6 +16,22 @@ defmodule RealinvoiceCloudWeb.UserLive.LoginTest do
       assert has_element?(lv, ~s{#login-remember[name="user[remember_me]"]})
     end
 
+    test "links the terms and privacy policy, readable while signed out", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/users/log-in")
+
+      assert has_element?(lv, ~s{#login-legal #terms-link[href="/terms"]})
+      assert has_element?(lv, ~s{#login-legal #privacy-link[href="/privacy"]})
+      refute render(lv) =~ "There is no public sign-up"
+
+      {:ok, terms, _html} =
+        lv |> element("#terms-link") |> render_click() |> follow_redirect(conn, ~p"/terms")
+
+      assert has_element?(terms, "#legal-terms")
+
+      {:ok, privacy, _html} = live(conn, ~p"/privacy")
+      assert has_element?(privacy, "#legal-privacy")
+    end
+
     test "forgot password opens its own page", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/users/log-in")
 

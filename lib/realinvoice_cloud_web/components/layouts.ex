@@ -375,6 +375,11 @@ defmodule RealinvoiceCloudWeb.Layouts do
   treatment the desktop app's login screen uses.
   """
   attr :flash, :map, required: true, doc: "the map of flash messages"
+
+  attr :wide, :boolean,
+    default: false,
+    doc: "a reading column (legal pages) instead of the form column"
+
   slot :inner_block, required: true
 
   def auth(assigns) do
@@ -394,8 +399,11 @@ defmodule RealinvoiceCloudWeb.Layouts do
         </div>
       </header>
 
-      <main class="flex flex-1 justify-center px-6 pt-[12vh] pb-16">
-        <div class="w-full max-w-[20rem]">
+      <main class={[
+        "flex flex-1 justify-center px-6 pb-16",
+        if(@wide, do: "pt-8 sm:pt-12", else: "pt-[12vh]")
+      ]}>
+        <div class={["w-full", if(@wide, do: "max-w-2xl", else: "max-w-[20rem]")]}>
           {render_slot(@inner_block)}
         </div>
       </main>
