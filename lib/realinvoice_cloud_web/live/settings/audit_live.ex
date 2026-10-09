@@ -60,6 +60,7 @@ defmodule RealinvoiceCloudWeb.Settings.AuditLive do
             phx-debounce="300"
           />
         </div>
+        
         <div class="space-y-1.5">
           <label for="audit-action" class="text-sm font-medium">What</label>
           <.select_input id="audit-action" name="action" value={@params["action"]} prompt="Everything">
@@ -89,38 +90,47 @@ defmodule RealinvoiceCloudWeb.Settings.AuditLive do
             </option>
           </.select_input>
         </div>
+        
         <div class="space-y-1.5">
           <label for="audit-from" class="text-sm font-medium">From</label>
           <.input id="audit-from" type="date" name="from" value={@params["from"]} />
         </div>
+        
         <div class="space-y-1.5">
           <label for="audit-to" class="text-sm font-medium">To</label>
           <.input id="audit-to" type="date" name="to" value={@params["to"]} />
         </div>
       </form>
-
+      
       <div :if={@events != []} class="overflow-x-auto rounded-lg border border-border">
         <.table id="audit-events">
           <.table_header>
             <.table_row>
               <.table_head>When</.table_head>
+              
               <.table_head>Who</.table_head>
+              
               <.table_head>What</.table_head>
+              
               <.table_head>From</.table_head>
             </.table_row>
           </.table_header>
+          
           <.table_body>
             <.table_row :for={event <- @events} id={"event-#{event.id}"}>
               <.table_cell class="whitespace-nowrap text-muted-foreground">
                 {datetime(event.inserted_at)}
               </.table_cell>
+              
               <.table_cell class="whitespace-nowrap">{event.actor_label}</.table_cell>
+              
               <.table_cell>
                 <span>{event.summary || event.action}</span>
                 <span class="block text-xs text-tertiary-foreground">
                   {event.action}<span :if={event.entity_type}> · {event.entity_type} #{event.entity_id}</span>
                 </span>
               </.table_cell>
+              
               <.table_cell class="whitespace-nowrap text-xs text-tertiary-foreground">
                 {event.ip || "—"}
               </.table_cell>
@@ -128,7 +138,7 @@ defmodule RealinvoiceCloudWeb.Settings.AuditLive do
           </.table_body>
         </.table>
       </div>
-
+      
       <.empty_state
         :if={@events == []}
         icon="hero-clipboard-document-list"

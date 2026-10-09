@@ -24,11 +24,12 @@ defmodule RealinvoiceCloudWeb.Settings.BackupLive do
         <a id="download-backup" href={~p"/exports/backup.zip"}>
           <.button><.icon name="hero-archive-box-arrow-down" class="mr-1.5 size-4" /> Download backup</.button>
         </a>
+        
         <p class="mt-3 text-xs text-tertiary-foreground">
           Includes: {Enum.join(@tables, ", ")}. Each download is recorded in the audit log.
         </p>
       </section>
-
+      
       <section>
         <.section_heading
           title="Restorable backups"
@@ -36,8 +37,10 @@ defmodule RealinvoiceCloudWeb.Settings.BackupLive do
         />
         <div class="space-y-1 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
           <p>pg_dump --format=custom --file=realinvoice-$(date +%F).dump "$DATABASE_URL"</p>
+          
           <p>pg_restore --clean --dbname="$DATABASE_URL" realinvoice-YYYY-MM-DD.dump</p>
         </div>
+        
         <p class="mt-2 text-xs text-tertiary-foreground">
           Also copy the attachments folder (PRIVATE_UPLOADS_DIR) alongside the dump.
         </p>

@@ -62,7 +62,7 @@ defmodule RealinvoiceCloudWeb.Settings.CompanyLive do
         These details were prefilled from the server's start-up settings. Check them and save —
         every tax invoice prints them.
       </p>
-
+      
       <.form for={@form} id="company-form" phx-change="validate" phx-submit="save" class="space-y-8">
         <section>
           <.section_heading title="Business" />
@@ -75,12 +75,11 @@ defmodule RealinvoiceCloudWeb.Settings.CompanyLive do
               type="textarea"
               rows="3"
               class="sm:col-span-2"
-            />
-            <.field_row field={@form[:phone]} label="Phone" type="tel" />
+            /> <.field_row field={@form[:phone]} label="Phone" type="tel" />
             <.field_row field={@form[:email]} label="Email" type="email" />
           </div>
         </section>
-
+        
         <section>
           <.section_heading
             title="Tax registration"
@@ -93,8 +92,7 @@ defmodule RealinvoiceCloudWeb.Settings.CompanyLive do
               maxlength="15"
               class="uppercase"
               autocomplete="off"
-            />
-            <.field_row field={@form[:pan]} label="PAN" maxlength="10" autocomplete="off" />
+            /> <.field_row field={@form[:pan]} label="PAN" maxlength="10" autocomplete="off" />
             <.field_row
               field={@form[:state]}
               label="State"
@@ -104,7 +102,7 @@ defmodule RealinvoiceCloudWeb.Settings.CompanyLive do
             />
           </div>
         </section>
-
+        
         <section>
           <.section_heading
             title="Getting paid"
@@ -124,8 +122,7 @@ defmodule RealinvoiceCloudWeb.Settings.CompanyLive do
             />
           </div>
         </section>
-
-        <.button id="save-company" phx-disable-with="Saving…">Save company profile</.button>
+         <.button id="save-company" phx-disable-with="Saving…">Save company profile</.button>
       </.form>
     </SettingsShell.shell>
     """

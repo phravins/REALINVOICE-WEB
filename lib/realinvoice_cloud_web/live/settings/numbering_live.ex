@@ -60,7 +60,6 @@ defmodule RealinvoiceCloudWeb.Settings.NumberingLive do
         title="Document numbering"
         description="With the financial year in the number, each series restarts at 1 every 1 April. Tax invoice and credit note numbers may not exceed 16 characters (Rule 46)."
       />
-
       <div class="space-y-4">
         <.form
           :for={series <- @series}
@@ -72,11 +71,12 @@ defmodule RealinvoiceCloudWeb.Settings.NumberingLive do
           <input type="hidden" name="doc_type" value={series.doc_type} />
           <div>
             <p class="text-sm font-medium">{NumberSeries.label(series.doc_type)}</p>
+            
             <p class="text-xs text-tertiary-foreground tabular-nums">
               Next looks like {NumberSeries.format(series, Date.utc_today(), 1)}
             </p>
           </div>
-          <.field_row field={@forms[series.doc_type][:prefix]} label="Prefix" maxlength="8" />
+           <.field_row field={@forms[series.doc_type][:prefix]} label="Prefix" maxlength="8" />
           <.field_row
             field={@forms[series.doc_type][:padding]}
             label="Digits"
@@ -88,8 +88,7 @@ defmodule RealinvoiceCloudWeb.Settings.NumberingLive do
             field={@forms[series.doc_type][:include_fy]}
             label="Year in number"
             type="checkbox"
-          />
-          <.button type="submit" size="sm" variant="outline">Save</.button>
+          /> <.button type="submit" size="sm" variant="outline">Save</.button>
         </.form>
       </div>
     </SettingsShell.shell>

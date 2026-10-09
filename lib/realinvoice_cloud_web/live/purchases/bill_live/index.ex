@@ -65,7 +65,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Index do
           <.button size="sm"><.icon name="hero-plus" class="mr-1.5 size-4" /> Record bill</.button>
         </.link>
       </:actions>
-
+      
       <div class="space-y-5">
         <form
           id="bill-filters"
@@ -81,6 +81,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Index do
           />
           <div class="min-w-56 flex-1 space-y-1.5">
             <.label for="bill-q">Search</.label>
+            
             <.input
               id="bill-q"
               name="q"
@@ -89,31 +90,36 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Index do
               phx-debounce="300"
             />
           </div>
+          
           <div class="space-y-1.5">
             <.label for="bill-from">From</.label>
-            <.input id="bill-from" type="date" name="from" value={@filters["from"]} />
+             <.input id="bill-from" type="date" name="from" value={@filters["from"]} />
           </div>
+          
           <div class="space-y-1.5">
             <.label for="bill-to">To</.label>
-            <.input id="bill-to" type="date" name="to" value={@filters["to"]} />
+             <.input id="bill-to" type="date" name="to" value={@filters["to"]} />
           </div>
+          
           <div class="space-y-1.5">
             <.label for="bill-status">Status</.label>
+            
             <.select_input id="bill-status" name="status" value={@filters["status"]} prompt="All">
               <option value="open" selected={@filters["status"] == "open"}>Open</option>
+              
               <option value="cancelled" selected={@filters["status"] == "cancelled"}>
                 Cancelled
               </option>
             </.select_input>
           </div>
         </form>
-
+        
         <p class="text-sm text-muted-foreground">
           {length(@bills)} {if length(@bills) == 1, do: "bill", else: "bills"} ·
           Bills received {money(@total)} · input GST {money(@input_gst)} ·
           <span class="font-medium text-foreground">Vendors to pay {money(@owed)}</span>
         </p>
-
+        
         <.record_table :if={@bills != []} id="bills" rows={@bills} row_id={&"bill-#{&1.id}"}>
           <:col :let={b} label="Reference">
             <.link
@@ -123,13 +129,19 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Index do
               {b.reference}
             </.link>
           </:col>
+          
           <:col :let={b} label="Vendor bill">{b.bill_no}</:col>
+          
           <:col :let={b} label="Date" class="whitespace-nowrap">{date(b.bill_date)}</:col>
+          
           <:col :let={b} label="Vendor">{b.vendor.name}</:col>
+          
           <:col :let={b} label="GST" align="right">
             {money(b.cgst |> Decimal.add(b.sgst) |> Decimal.add(b.igst))}
           </:col>
+          
           <:col :let={b} label="Total" align="right">{money(b.grand_total)}</:col>
+          
           <:col :let={b} label="To pay" align="right">
             <span :if={b.status == "cancelled"} class="text-xs text-destructive">Cancelled</span>
             <span
@@ -144,7 +156,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Index do
             </span>
           </:col>
         </.record_table>
-
+        
         <.empty_state
           :if={@bills == []}
           icon="hero-inbox-arrow-down"

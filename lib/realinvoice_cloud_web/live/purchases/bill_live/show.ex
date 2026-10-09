@@ -120,6 +120,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
           <.button variant="outline" size="sm"><.icon name="hero-pencil-square" class="mr-1.5 size-4" />
           Edit</.button>
         </.link>
+        
         <.link
           :if={
             @bill.status == "open" and Decimal.gt?(@outstanding, 0) and
@@ -130,7 +131,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
           <.button size="sm">Record payment</.button>
         </.link>
       </:actions>
-
+      
       <div class="max-w-5xl space-y-8">
         <div
           :if={@bill.status == "cancelled"}
@@ -138,23 +139,26 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
         >
           <span class="font-medium text-destructive">Cancelled.</span> {@bill.cancel_reason}
         </div>
-
+        
         <div class="grid gap-3 sm:grid-cols-4">
           <div class="rounded-lg border border-border p-3">
             <p class="text-xs text-tertiary-foreground">Bill total</p><p class="text-base font-semibold tabular-nums">
               {money(@bill.grand_total)}
             </p>
           </div>
+          
           <div class="rounded-lg border border-border p-3">
             <p class="text-xs text-tertiary-foreground">GST</p><p class="text-base font-semibold tabular-nums">
               {money(@bill.cgst |> Decimal.add(@bill.sgst) |> Decimal.add(@bill.igst))}
             </p>
           </div>
+          
           <div class="rounded-lg border border-border p-3">
             <p class="text-xs text-tertiary-foreground">Paid</p><p class="text-base font-semibold tabular-nums">
               {money(@bill.paid_total)}
             </p>
           </div>
+          
           <div class="rounded-lg border border-border p-3">
             <p class="text-xs text-tertiary-foreground">Still to pay</p><p
               id="bill-outstanding"
@@ -164,35 +168,44 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
             </p>
           </div>
         </div>
-
+        
         <.detail_list>
           <:row label="Vendor">
             {@bill.vendor.name}{if @bill.vendor.gstin, do: " · GSTIN #{@bill.vendor.gstin}"}
           </:row>
+          
           <:row label="Due">{date(@bill.due_date)}</:row>
+          
           <:row label="Tax">
             {if Decimal.gt?(@bill.igst, 0), do: "IGST (inter-state)", else: "CGST + SGST"} · input credit {if @bill.itc_eligible,
               do: "claimable",
-              else: "not claimable"}
-            {if @bill.reverse_charge, do: " · reverse charge"}
+              else: "not claimable"} {if @bill.reverse_charge, do: " · reverse charge"}
           </:row>
+          
           <:row label="Recorded by">{@bill.created_by || "—"}</:row>
+          
           <:row :if={@bill.notes} label="Notes">{@bill.notes}</:row>
         </.detail_list>
-
+        
         <section>
           <.section_heading title="Lines" />
           <.record_table id="bill-lines" rows={@bill.lines}>
             <:col :let={l} label="Category">{l.category.name}</:col>
+            
             <:col :let={l} label="Description">{l.description}</:col>
+            
             <:col :let={l} label="HSN/SAC">{l.hsn_sac || "—"}</:col>
+            
             <:col :let={l} label="Qty" align="right">{qty(l.qty)}</:col>
+            
             <:col :let={l} label="Rate" align="right">{money(l.rate)}</:col>
+            
             <:col :let={l} label="GST" align="right">{percent(l.tax_rate)}</:col>
+            
             <:col :let={l} label="Taxable" align="right">{money(l.line_total)}</:col>
           </.record_table>
         </section>
-
+        
         <section id="attachments">
           <.section_heading
             title="Attachments"
@@ -212,6 +225,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
                 <span class="truncate">{a.filename}</span>
                 <span class="shrink-0 text-xs text-tertiary-foreground">{div(a.byte_size, 1024)} KB</span>
               </a>
+              
               <.button
                 :if={can?(@current_scope, :manage_purchases)}
                 type="button"
@@ -225,6 +239,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
               </.button>
             </li>
           </ul>
+          
           <form
             :if={can?(@current_scope, :manage_purchases)}
             id="attachment-form"
@@ -242,6 +257,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
             <p :for={err <- upload_errors(@uploads.attachment)} class="text-xs text-destructive">
               {upload_error(err)}
             </p>
+            
             <p
               :for={entry <- @uploads.attachment.entries}
               class="w-full text-xs text-muted-foreground"
@@ -253,19 +269,22 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
             </p>
           </form>
         </section>
-
+        
         <section :if={@payments != []}>
           <.section_heading title="Payments" />
           <.record_table id="bill-payments" rows={@payments}>
             <:col :let={p} label="Payment">
               {p.number}{if p.status == "cancelled", do: " (cancelled)"}
             </:col>
+            
             <:col :let={p} label="Date">{date(p.date)}</:col>
+            
             <:col :let={p} label="Mode">{p.mode}</:col>
+            
             <:col :let={p} label="Amount" align="right">{money(p.amount)}</:col>
           </.record_table>
         </section>
-
+        
         <section
           :if={@bill.status == "open" and @payments == [] and can?(@current_scope, :manage_purchases)}
           class="rounded-lg border border-border p-4"
@@ -278,6 +297,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
             <div class="min-w-64 flex-1">
               <.input name="reason" value="" required placeholder="Reason" maxlength="255" />
             </div>
+            
             <.button type="submit" size="sm" variant="destructive" data-confirm="Cancel this bill?">Cancel bill</.button>
           </form>
         </section>

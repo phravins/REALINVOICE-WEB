@@ -25,6 +25,13 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   attr :confirmation, :string, default: nil
   attr :editable, :boolean, default: true
   attr :deletable, :boolean, default: true
+  attr :download_path, :string, default: nil, doc: "a controller download; shown when set"
+  attr :delete_event, :string, default: "delete"
+  attr :delete_verb, :string, default: "Delete"
+
+  attr :delete_disabled_reason, :string,
+    default: nil,
+    doc: "when set, the delete button is shown disabled with this as its tooltip"
 
   def row_actions(assigns) do
     ~H"""
@@ -34,25 +41,42 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         navigate={@edit_path}
         aria-label={"Edit #{@label}"}
         title={"Edit #{@label}"}
-        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <.icon name="hero-pencil-square" class="size-4" />
       </.link>
-
-      <SaladUI.Button.button
-        :if={@deletable}
-        type="button"
-        variant="ghost"
-        size="icon"
-        class="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-        phx-click="delete"
-        phx-value-id={@record_id}
-        data-confirm={@confirmation}
-        aria-label={"Delete #{@label}"}
-        title={"Delete #{@label}"}
+      
+      <a
+        :if={@download_path}
+        href={@download_path}
+        aria-label={"Download #{@label}"}
+        title={"Download #{@label} as PDF"}
+        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <.icon name="hero-trash" class="size-4" />
-      </SaladUI.Button.button>
+        <.icon name="hero-arrow-down-tray" class="size-4" />
+      </a>
+      
+      <%!-- The tooltip sits on a wrapper: a disabled button takes no pointer
+      events, so its own title would never show. --%>
+      <span
+        :if={@deletable}
+        class={["inline-flex", @delete_disabled_reason && "cursor-not-allowed"]}
+        title={@delete_disabled_reason || "#{@delete_verb} #{@label}"}
+      >
+        <SaladUI.Button.button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={!is_nil(@delete_disabled_reason)}
+          class="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-35"
+          phx-click={is_nil(@delete_disabled_reason) && @delete_event}
+          phx-value-id={@record_id}
+          data-confirm={@confirmation}
+          aria-label={"#{@delete_verb} #{@label}"}
+        >
+          <.icon name="hero-trash" class="size-4" />
+        </SaladUI.Button.button>
+      </span>
     </div>
     """
   end
@@ -101,10 +125,47 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         <span :if={@kind == :info} class="hero-information-circle-mini size-4" />
         <span :if={@kind == :error} class="hero-exclamation-circle-mini size-4" /> {@title}
       </p>
-
+      
       <p class={["text-muted-foreground", @title && "mt-1"]}>{msg}</p>
-
+      
       <p class="sr-only">{gettext("close")}</p>
+    </div>
+    """
+  end
+
+  @doc """
+  A one-line explainer at the top of a money register saying which way the
+  money moves, so Receipts (in) and Vendor payments (out) cannot be mistaken
+  for each other.
+
+      <.money_flow_note id="receipts-intro" direction="in">…</.money_flow_note>
+  """
+  attr :id, :string, required: true
+  attr :direction, :string, values: ~w(in out), required: true
+  slot :inner_block, required: true
+
+  def money_flow_note(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class={[
+        "flex items-start gap-3 rounded-md border border-l-4 border-border bg-muted/30 px-4 py-3 text-sm",
+        @direction == "in" && "border-l-chart-3",
+        @direction == "out" && "border-l-chart-1"
+      ]}
+    >
+      <span class={[
+        "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full",
+        @direction == "in" && "bg-chart-3/15 text-chart-3",
+        @direction == "out" && "bg-chart-1/15 text-chart-1"
+      ]}>
+        <.icon
+          name={if(@direction == "in", do: "hero-arrow-down-left", else: "hero-arrow-up-right")}
+          class="size-3.5"
+        />
+      </span>
+      
+      <div class="text-muted-foreground">{render_slot(@inner_block)}</div>
     </div>
     """
   end
@@ -149,11 +210,13 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             >
               {col[:label]}
             </SaladUI.Table.table_head>
+            
             <SaladUI.Table.table_head :if={@action != []} class="w-24">
               <span class="sr-only">Actions</span>
             </SaladUI.Table.table_head>
           </SaladUI.Table.table_row>
         </SaladUI.Table.table_header>
+        
         <SaladUI.Table.table_body>
           <SaladUI.Table.table_row
             :for={row <- @rows}
@@ -172,11 +235,12 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             >
               {render_slot(col, row)}
             </SaladUI.Table.table_cell>
+            
             <SaladUI.Table.table_cell :if={@action != []} class="text-right whitespace-nowrap">
               {render_slot(@action, row)}
             </SaladUI.Table.table_cell>
           </SaladUI.Table.table_row>
-          {render_slot(@foot)}
+           {render_slot(@foot)}
         </SaladUI.Table.table_body>
       </SaladUI.Table.table>
     </div>
@@ -218,8 +282,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             checked={@field.value in [true, "true"]}
             class="size-4 rounded border-input accent-primary"
             {@rest}
-          />
-          {@label}
+          /> {@label}
         </label>
       <% else %>
         <label for={@field.id} class="text-sm font-medium">{@label}</label>
@@ -258,7 +321,9 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             />
         <% end %>
       <% end %>
+      
       <p :if={@hint} class="text-xs text-tertiary-foreground">{@hint}</p>
+      
       <p :for={error <- @errors} class="text-xs text-destructive">{error}</p>
     </div>
     """
@@ -303,7 +368,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       {@rest}
     >
       <option :if={@prompt} value="" selected={@value in [nil, ""]}>{@prompt}</option>
-      {render_slot(@inner_block)}
+       {render_slot(@inner_block)}
     </select>
     """
   end
@@ -389,11 +454,11 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <span class="mb-5 flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <span class={[@icon, "size-6 bg-muted-foreground"]} />
       </span>
-
+      
       <h2 class="text-sm font-medium">{@title}</h2>
-
+      
       <p class="mt-1.5 text-sm text-muted-foreground">{@message}</p>
-
+      
       <p :if={@inner_block != []} class="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
         {render_slot(@inner_block)}
       </p>
@@ -425,7 +490,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-6"
       >
         <dt class="w-48 shrink-0 text-sm text-muted-foreground">{row.label}</dt>
-
+        
         <dd class="min-w-0 text-sm">{render_slot(row)}</dd>
       </div>
     </dl>
@@ -445,7 +510,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <h2 class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">
         {@title}
       </h2>
-
+      
       <p :if={@description} class="mt-1 text-sm text-muted-foreground">{@description}</p>
     </div>
     """

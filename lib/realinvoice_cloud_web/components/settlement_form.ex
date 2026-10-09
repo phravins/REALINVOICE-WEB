@@ -71,10 +71,11 @@ defmodule RealinvoiceCloudWeb.SettlementForm do
       >
         <p :for={e <- @errors}>{e}</p>
       </div>
-
+      
       <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div class="space-y-1.5 sm:col-span-2 lg:col-span-1">
           <.label for={"#{@id}-party"}>{@party_label}</.label>
+          
           <.select_input
             id={"#{@id}-party"}
             name={@party_field}
@@ -90,18 +91,23 @@ defmodule RealinvoiceCloudWeb.SettlementForm do
             </option>
           </.select_input>
         </div>
+        
         <div class="space-y-1.5">
           <.label for={"#{@id}-date"}>Date</.label>
-          <.input id={"#{@id}-date"} type="date" name="date" value={@form["date"]} />
+           <.input id={"#{@id}-date"} type="date" name="date" value={@form["date"]} />
         </div>
+        
         <div class="space-y-1.5">
           <.label for={"#{@id}-mode"}>Mode</.label>
+          
           <.select_input id={"#{@id}-mode"} name="mode" value={@form["mode"]}>
             <option :for={m <- @modes} value={m} selected={@form["mode"] == m}>{m}</option>
           </.select_input>
         </div>
+        
         <div class="space-y-1.5">
           <.label for={"#{@id}-amount"}>Amount</.label>
+          
           <.input
             id={"#{@id}-amount"}
             type="number"
@@ -112,8 +118,10 @@ defmodule RealinvoiceCloudWeb.SettlementForm do
             class="text-right"
           />
         </div>
+        
         <div class="space-y-1.5">
           <.label for={"#{@id}-tds"}>TDS deducted</.label>
+          
           <.input
             id={"#{@id}-tds"}
             type="number"
@@ -124,27 +132,34 @@ defmodule RealinvoiceCloudWeb.SettlementForm do
             class="text-right"
           />
         </div>
+        
         <div class="space-y-1.5">
           <.label for={"#{@id}-reference"}>Reference (UTR / cheque no.)</.label>
+          
           <.input id={"#{@id}-reference"} name="reference" value={@form["reference"]} maxlength="80" />
         </div>
       </section>
-
+      
       <section>
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <.section_heading title={"Set against #{@doc_label}"} class="mb-0" />
           <.button :if={@open_items != []} type="button" size="sm" variant="outline" phx-click="auto">Apply oldest first</.button>
         </div>
+        
         <p
           :if={@open_items == [] and @form[@party_field] not in [nil, ""]}
           class="text-sm text-muted-foreground"
         >
           Nothing is open for this {String.downcase(@party_label)}; the whole amount stays on account.
         </p>
+        
         <.record_table :if={@open_items != []} id={"#{@id}-open"} rows={@open_items}>
           <:col :let={{doc, _owed}} label="Document">{@doc_number.(doc)}</:col>
+          
           <:col :let={{doc, _owed}} label="Date">{date(@doc_date.(doc))}</:col>
+          
           <:col :let={{_doc, owed}} label="Outstanding" align="right">{money(owed)}</:col>
+          
           <:col :let={{doc, _owed}} label="Settle now" align="right">
             <.input
               type="number"
@@ -156,6 +171,7 @@ defmodule RealinvoiceCloudWeb.SettlementForm do
             />
           </:col>
         </.record_table>
+        
         <p class="mt-3 text-sm tabular-nums">
           Allocated <span class="font-medium">{money(@allocated)}</span>
           of {money(@available)}
@@ -165,17 +181,17 @@ defmodule RealinvoiceCloudWeb.SettlementForm do
           )} stays on account</span>
         </p>
       </section>
-
+      
       <section>
         <.label for={"#{@id}-notes"}>Notes</.label>
-        <textarea
+         <textarea
           id={"#{@id}-notes"}
           name="notes"
           rows="2"
           class="mt-1.5 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
         >{@form["notes"]}</textarea>
       </section>
-
+      
       <div class="flex gap-2">
         <.button type="submit" phx-disable-with="Saving…">{@submit_label}</.button>
         <.link navigate={@cancel_path}><.button type="button" variant="ghost">Cancel</.button></.link>

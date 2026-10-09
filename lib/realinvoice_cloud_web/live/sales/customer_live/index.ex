@@ -96,7 +96,7 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
           </.button>
         </.link>
       </:actions>
-
+      
       <div class="space-y-6">
         <form
           id="customer-filters"
@@ -106,7 +106,7 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
         >
           <div class="min-w-56 flex-1 space-y-1.5">
             <.label for="filter-q">Search</.label>
-
+            
             <.input
               id="filter-q"
               type="text"
@@ -116,46 +116,46 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
               phx-debounce="300"
             />
           </div>
-
+          
           <div class="space-y-1.5">
             <.label for="filter-node">Node</.label>
-
+            
             <.select_input id="filter-node" name="node" value={@filters["node"]} prompt="All nodes">
               <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
                 {node}
               </option>
             </.select_input>
           </div>
-
+          
           <.button :if={@filtered?} type="button" variant="ghost" phx-click="clear_filters">
             Clear
           </.button>
         </form>
-
+        
         <p class="text-sm text-muted-foreground">
           {@count} {if @count == 1, do: "customer", else: "customers"}
         </p>
-
+        
         <div :if={@count > 0} class="relative overflow-x-auto">
           <.table>
             <.table_header>
               <.table_row>
                 <.table_head class="font-normal text-tertiary-foreground">Name</.table_head>
-
+                
                 <.table_head class="font-normal text-tertiary-foreground">GSTIN</.table_head>
-
+                
                 <.table_head class="font-normal text-tertiary-foreground">
                   Place of supply
                 </.table_head>
-
+                
                 <.table_head class="font-normal text-tertiary-foreground">Mobile</.table_head>
-
+                
                 <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
-
+                
                 <.table_head class="w-24"><span class="sr-only">Actions</span></.table_head>
               </.table_row>
             </.table_header>
-
+            
             <.table_body>
               <.table_row
                 :for={customer <- @customers}
@@ -166,17 +166,17 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
                     {customer.name}
                   </.link>
                 </.table_cell>
-
+                
                 <.table_cell class="whitespace-nowrap">{customer.gstin || "—"}</.table_cell>
-
+                
                 <.table_cell>{customer.place_of_supply || "—"}</.table_cell>
-
+                
                 <.table_cell class="whitespace-nowrap">{customer.mobile || "—"}</.table_cell>
-
+                
                 <.table_cell>
                   <.badge variant="secondary">{customer.store_node_id}</.badge>
                 </.table_cell>
-
+                
                 <.table_cell>
                   <.row_actions
                     edit_path={~p"/customers/#{customer}/edit"}
@@ -191,7 +191,7 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
             </.table_body>
           </.table>
         </div>
-
+        
         <.empty_state
           :if={@count == 0}
           icon="hero-users"

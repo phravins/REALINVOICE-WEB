@@ -329,3 +329,24 @@
 .chart-marks:hover .chart-mark { opacity: 0.55; }
 .chart-marks .chart-mark:hover { opacity: 1; }
 .chart-mark { transition: opacity 120ms ease; }
+
+/* Overlays (the invoice cancel dialog) fade in rather than pop. */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* The sidebar swaps between the app nav and the settings nav; a short slide
+   makes the change of context readable instead of a jump. */
+@keyframes sidebar-swap {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.sidebar-swap {
+  animation: sidebar-swap 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-swap { animation: none; }
+}

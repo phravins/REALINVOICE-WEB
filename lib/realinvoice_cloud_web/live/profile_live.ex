@@ -140,7 +140,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
           {Phoenix.HTML.raw(Banner.svg(@user))}
         </div>
       </div>
-
+      
       <form
         id="avatar-upload-form"
         phx-change="validate_upload"
@@ -149,7 +149,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
       >
         <.live_file_input upload={@uploads.avatar} />
       </form>
-
+      
       <%!-- Only the photo rises into the banner; the name and actions sit below
       it, on the page background, where they are always legible. --%>
       <header class="relative mx-auto flex max-w-6xl flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
@@ -168,41 +168,41 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
             <.icon name="hero-camera" class="size-7" /> <span class="sr-only">Change photo</span>
           </label>
         </div>
-
+        
         <div class="min-w-0 flex-1 sm:pt-4">
           <h2 id="profile-name" class="truncate text-xl font-semibold">
             {Accounts.display_name(@user)}
           </h2>
-
+          
           <p class="text-sm text-muted-foreground">
             {@user.job_title || "Back-office " <> role_label(@user.role)}
           </p>
-
+          
           <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-tertiary-foreground">
             <span class="inline-flex items-center gap-1.5">
               <.icon name="hero-shield-check" class="size-3.5" /> {String.capitalize(
                 role_label(@user.role)
               )}
             </span>
-
+            
             <span class="inline-flex items-center gap-1.5">
               <.icon name="hero-envelope" class="size-3.5" /> {@user.email}
             </span>
-
+            
             <span class="inline-flex items-center gap-1.5">
               <.icon name="hero-calendar" class="size-3.5" />
               Joined {date(DateTime.to_date(@user.inserted_at))}
             </span>
           </div>
         </div>
-
+        
         <div class="flex items-center gap-2 sm:pt-4">
           <.link :if={@live_action != :edit} patch={~p"/profile/edit"}>
             <.button id="edit-profile" variant="outline" size="sm">
               <.icon name="hero-pencil-square" class="mr-1.5 size-4" /> Edit profile
             </.button>
           </.link>
-
+          
           <.dropdown_menu id="profile-menu">
             <.dropdown_menu_trigger
               class="flex size-9 items-center justify-center rounded-full border border-border transition-colors hover:bg-accent"
@@ -210,12 +210,12 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
             >
               <.icon name="hero-ellipsis-horizontal" class="size-5" />
             </.dropdown_menu_trigger>
-
+            
             <.dropdown_menu_content align="end" class="w-56">
               <Layouts.menu_link patch={~p"/profile/edit"} icon="hero-pencil-square">
                 Edit profile
               </Layouts.menu_link>
-
+              
               <Layouts.menu_link
                 id="shuffle-banner"
                 phx-click="shuffle_banner"
@@ -223,7 +223,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
               >
                 Shuffle banner
               </Layouts.menu_link>
-
+              
               <Layouts.menu_link
                 :if={@user.avatar_path}
                 id="remove-photo"
@@ -232,7 +232,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
               >
                 Remove photo
               </Layouts.menu_link>
-              <.dropdown_menu_separator />
+               <.dropdown_menu_separator />
               <Layouts.menu_link navigate={~p"/settings?tab=account"} icon="hero-key">
                 Account &amp; security
               </Layouts.menu_link>
@@ -240,7 +240,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
           </.dropdown_menu>
         </div>
       </header>
-
+      
       <div
         :for={entry <- @uploads.avatar.entries}
         class="mx-auto mt-4 max-w-6xl text-xs text-muted-foreground"
@@ -250,14 +250,14 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
           {upload_error_text(err)}
         </p>
       </div>
-
+      
       <p
         :for={err <- upload_errors(@uploads.avatar)}
         class="mx-auto mt-4 max-w-6xl text-xs text-destructive"
       >
         {upload_error_text(err)}
       </p>
-
+      
       <div class="mx-auto mt-10 grid max-w-6xl gap-8 lg:grid-cols-[15rem_minmax(0,1fr)_17rem]">
         <%!-- Left: how to reach them --%>
         <aside class="space-y-6">
@@ -273,13 +273,13 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
                 Add a phone number
               </.link>
             </li>
-
+            
             <li class="flex items-start gap-3">
               <.icon name="hero-envelope" class="mt-0.5 size-4 shrink-0 text-tertiary-foreground" />
               <a href={"mailto:" <> @user.email} class="break-all hover:underline">{@user.email}</a>
             </li>
           </ul>
-
+          
           <label
             for={@uploads.avatar.ref}
             class="flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90"
@@ -288,16 +288,16 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
               do: "Change photo",
               else: "Add a photo"}
           </label>
-
+          
           <div class="border-t border-border pt-5">
             <p class="text-2xs font-semibold tracking-wider text-faint-foreground uppercase">
               This month
             </p>
-
+            
             <p class="mt-1 text-xl font-semibold tabular-nums">
               {money(@stats.billed_this_month)}
             </p>
-
+            
             <p class="text-xs text-tertiary-foreground">
               across {@stats.invoices_this_month} {pluralise(
                 @stats.invoices_this_month,
@@ -306,7 +306,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
             </p>
           </div>
         </aside>
-        <%!-- Middle: what they have done, or the edit form --%>
+         <%!-- Middle: what they have done, or the edit form --%>
         <main class="min-w-0 space-y-8">
           <section :if={@live_action == :edit} id="profile-edit">
             <.section_heading
@@ -323,7 +323,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
               <div class="grid gap-5 sm:grid-cols-2">
                 <.form_item>
                   <.form_label field={@form[:name]}>Full name</.form_label>
-
+                  
                   <.form_control>
                     <.input
                       field={@form[:name]}
@@ -332,12 +332,12 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
                       phx-mounted={JS.focus()}
                     />
                   </.form_control>
-                  <.form_message field={@form[:name]} />
+                   <.form_message field={@form[:name]} />
                 </.form_item>
-
+                
                 <.form_item>
                   <.form_label field={@form[:job_title]}>Job title</.form_label>
-
+                  
                   <.form_control>
                     <.input
                       field={@form[:job_title]}
@@ -345,19 +345,19 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
                       placeholder="Accounts manager"
                     />
                   </.form_control>
-                  <.form_message field={@form[:job_title]} />
+                   <.form_message field={@form[:job_title]} />
                 </.form_item>
-
+                
                 <.form_item>
                   <.form_label field={@form[:phone]}>Phone</.form_label>
-
+                  
                   <.form_control>
                     <.input field={@form[:phone]} type="tel" placeholder="+91 98400 11223" />
                   </.form_control>
-                  <.form_message field={@form[:phone]} />
+                   <.form_message field={@form[:phone]} />
                 </.form_item>
               </div>
-
+              
               <div class="flex gap-2">
                 <.button id="save-profile" phx-disable-with="Saving…">Save profile</.button>
                 <.link patch={~p"/profile"}>
@@ -366,7 +366,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
               </div>
             </.form>
           </section>
-
+          
           <section id="profile-stats">
             <.section_heading
               title="Your work"
@@ -378,7 +378,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
               <.stat label="Customers added" value={to_string(@stats.customer_count)} />
             </div>
           </section>
-
+          
           <section id="profile-activity">
             <.section_heading title="Recent activity" />
             <ul :if={@activity != []} class="divide-y divide-border border-y border-border">
@@ -386,7 +386,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
                 <.activity_entry entry={entry} />
               </li>
             </ul>
-
+            
             <.empty_state
               :if={@activity == []}
               icon="hero-sparkles"
@@ -395,7 +395,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
             />
           </section>
         </main>
-        <%!-- Right: get something done --%>
+         <%!-- Right: get something done --%>
         <aside>
           <div
             id="quick-actions"
@@ -406,30 +406,30 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
             <p class="relative text-2xs font-semibold tracking-wider text-primary uppercase">
               Quick actions
             </p>
-
+            
             <div class="relative mt-4 flex items-end gap-2 text-primary">
               <.icon name="hero-document-text" class="size-10" />
               <.icon name="hero-user-plus" class="size-7 opacity-80" />
               <.icon name="hero-cube" class="size-6 opacity-60" />
             </div>
-
+            
             <p class="relative mt-3 text-sm text-foreground">
               Raise an invoice, record a customer or add to the catalogue.
             </p>
-
+            
             <div class="relative mt-4 flex flex-col gap-2">
               <.link navigate={~p"/invoices/new"}>
                 <.button size="sm" class="w-full justify-between">
                   New invoice <.icon name="hero-arrow-right" class="size-4" />
                 </.button>
               </.link>
-
+              
               <.link navigate={~p"/customers/new"}>
                 <.button size="sm" variant="outline" class="w-full justify-between bg-background">
                   New customer <.icon name="hero-arrow-right" class="size-4" />
                 </.button>
               </.link>
-
+              
               <.link navigate={~p"/items/new"}>
                 <.button size="sm" variant="outline" class="w-full justify-between bg-background">
                   New item <.icon name="hero-arrow-right" class="size-4" />
@@ -450,7 +450,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
     ~H"""
     <div class="rounded-lg border border-border p-4">
       <p class="text-2xs font-semibold tracking-wider text-faint-foreground uppercase">{@label}</p>
-
+      
       <p class="mt-1.5 text-lg font-semibold tabular-nums">{@value}</p>
     </div>
     """
@@ -472,12 +472,12 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
         <.link navigate={~p"/invoices/#{@invoice}"} class="font-medium hover:underline">
           {@invoice.invoice_no}
         </.link>
-
+        
         <span :if={@invoice.customer} class="text-muted-foreground">
           for {@invoice.customer.name}
         </span>
       </p>
-
+      
       <p class="text-xs text-tertiary-foreground">{ago(@invoice.inserted_at)}</p>
     </div>
 
@@ -502,7 +502,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
           {@customer.name}
         </.link>
       </p>
-
+      
       <p class="text-xs text-tertiary-foreground">{ago(@customer.inserted_at)}</p>
     </div>
     """

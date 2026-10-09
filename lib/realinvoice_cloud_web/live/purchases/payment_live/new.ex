@@ -117,7 +117,7 @@ defmodule RealinvoiceCloudWeb.Purchases.PaymentLive.New do
       current_scope={@current_scope}
       active={:payments}
       title="Record vendor payment"
-      subtitle="Money paid out, set against the vendor's open bills"
+      subtitle="Money out — paid to a vendor, set against their open purchase bills"
     >
       <.settlement_form
         id="payment-form"

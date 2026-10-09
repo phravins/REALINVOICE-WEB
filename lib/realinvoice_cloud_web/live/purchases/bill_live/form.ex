@@ -247,10 +247,11 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
           >
             <p :for={error <- @errors}>{error}</p>
           </div>
-
+          
           <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div class="space-y-1.5 sm:col-span-2 lg:col-span-1">
               <.label for="bill-vendor">Vendor</.label>
+              
               <.select_input
                 id="bill-vendor"
                 name="vendor_id"
@@ -265,12 +266,15 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                   {v.name}{if v.gstin, do: " · #{v.gstin}"}
                 </option>
               </.select_input>
+              
               <p :if={@vendors == []} class="text-xs text-tertiary-foreground">
                 <.link navigate={~p"/vendors/new"} class="underline">Add a vendor</.link> first.
               </p>
             </div>
+            
             <div class="space-y-1.5">
               <.label for="bill-no">Vendor's bill number</.label>
+              
               <.input
                 id="bill-no"
                 name="bill_no"
@@ -279,12 +283,15 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                 autocomplete="off"
               />
             </div>
+            
             <div class="space-y-1.5">
               <.label for="bill-date">Bill date</.label>
-              <.input id="bill-date" type="date" name="bill_date" value={@form["bill_date"]} />
+               <.input id="bill-date" type="date" name="bill_date" value={@form["bill_date"]} />
             </div>
+            
             <div class="space-y-1.5">
               <.label for="bill-due">Due date</.label>
+              
               <.input
                 id="bill-due"
                 type="date"
@@ -293,6 +300,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                 min={@form["bill_date"]}
               />
             </div>
+            
             <div class="space-y-2 pt-6 text-sm">
               <label class="flex items-center gap-2">
                 <input type="hidden" name="itc_eligible" value="false" />
@@ -304,6 +312,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                   class="size-4 accent-primary"
                 /> Input tax credit can be claimed
               </label>
+              
               <label class="flex items-center gap-2">
                 <input type="hidden" name="reverse_charge" value="false" />
                 <input
@@ -316,7 +325,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
               </label>
             </div>
           </section>
-
+          
           <section>
             <.section_heading title="Lines" />
             <div class="overflow-x-auto">
@@ -324,14 +333,21 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                 <thead class="text-left text-xs text-tertiary-foreground">
                   <tr>
                     <th class="py-1.5 pr-2 font-normal">Category</th>
+                    
                     <th class="py-1.5 pr-2 font-normal">Description</th>
+                    
                     <th class="py-1.5 pr-2 font-normal">HSN/SAC</th>
+                    
                     <th class="w-20 py-1.5 pr-2 text-right font-normal">Qty</th>
+                    
                     <th class="w-28 py-1.5 pr-2 text-right font-normal">Rate</th>
+                    
                     <th class="w-20 py-1.5 pr-2 text-right font-normal">GST %</th>
+                    
                     <th class="w-8"></th>
                   </tr>
                 </thead>
+                
                 <tbody>
                   <tr
                     :for={{line, i} <- Enum.with_index(@lines)}
@@ -355,6 +371,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                         </option>
                       </.select_input>
                     </td>
+                    
                     <td class="py-1 pr-2">
                       <.input
                         name={"lines[#{i}][description]"}
@@ -362,6 +379,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                         class="h-9 min-w-40"
                       />
                     </td>
+                    
                     <td class="py-1 pr-2">
                       <.input
                         name={"lines[#{i}][hsn_sac]"}
@@ -370,6 +388,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                         class="h-9 w-24"
                       />
                     </td>
+                    
                     <td class="py-1 pr-2">
                       <.input
                         type="number"
@@ -380,6 +399,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                         class="h-9 text-right"
                       />
                     </td>
+                    
                     <td class="py-1 pr-2">
                       <.input
                         type="number"
@@ -390,6 +410,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                         class="h-9 text-right"
                       />
                     </td>
+                    
                     <td class="py-1 pr-2">
                       <.input
                         type="number"
@@ -401,6 +422,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                         class="h-9 text-right"
                       />
                     </td>
+                    
                     <td class="py-1">
                       <button
                         type="button"
@@ -416,14 +438,15 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
                 </tbody>
               </table>
             </div>
+            
             <.button type="button" variant="outline" size="sm" phx-click="add_line" class="mt-3">
               <.icon name="hero-plus" class="mr-1.5 size-4" /> Add line
             </.button>
           </section>
-
+          
           <section>
             <.label for="bill-notes">Notes</.label>
-            <textarea
+             <textarea
               id="bill-notes"
               name="notes"
               rows="2"
@@ -432,7 +455,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
             >{@form["notes"]}</textarea>
           </section>
         </div>
-
+        
         <aside class="max-w-md 2xl:sticky 2xl:top-20 2xl:self-start">
           <.section_heading title="Summary" />
           <dl
@@ -442,28 +465,34 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Form do
             <div class="flex justify-between py-2.5">
               <dt class="text-muted-foreground">Taxable value</dt><dd>{money(@totals.subtotal)}</dd>
             </div>
+            
             <div :if={@intra?} class="flex justify-between py-2.5">
               <dt class="text-muted-foreground">CGST</dt><dd>{money(@totals.cgst)}</dd>
             </div>
+            
             <div :if={@intra?} class="flex justify-between py-2.5">
               <dt class="text-muted-foreground">SGST</dt><dd>{money(@totals.sgst)}</dd>
             </div>
+            
             <div :if={!@intra?} class="flex justify-between py-2.5">
               <dt class="text-muted-foreground">IGST</dt><dd>{money(@totals.igst)}</dd>
             </div>
+            
             <div :if={!Decimal.eq?(@totals.round_off, 0)} class="flex justify-between py-2.5">
               <dt class="text-muted-foreground">Round off</dt><dd>{money(@totals.round_off)}</dd>
             </div>
+            
             <div class="flex justify-between py-2.5 font-semibold">
               <dt>Bill total</dt><dd id="bill-total">{money(@totals.grand_total)}</dd>
             </div>
           </dl>
+          
           <p class="mt-3 text-xs text-tertiary-foreground">
-            {if @vendor, do: "#{@vendor.name} is in #{@vendor.state}; ", else: ""}
-            {if @intra?,
+            {if @vendor, do: "#{@vendor.name} is in #{@vendor.state}; ", else: ""} {if @intra?,
               do: "same state as #{Company.home_state()}: CGST + SGST.",
               else: "inter-state: IGST."}
           </p>
+          
           <div class="mt-5 flex gap-2">
             <.button id="save-bill" type="submit" phx-disable-with="Saving…">Save bill</.button>
             <.link navigate={if @bill, do: ~p"/bills/#{@bill}", else: ~p"/bills"}>

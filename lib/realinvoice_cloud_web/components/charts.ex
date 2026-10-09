@@ -83,7 +83,7 @@ defmodule RealinvoiceCloudWeb.Charts do
             {money_short(tick)}
           </span>
         </div>
-
+        
         <div class="relative min-w-0 flex-1" style={"height: #{@height}px"}>
           <%!-- recessive grid --%>
           <div
@@ -94,7 +94,6 @@ defmodule RealinvoiceCloudWeb.Charts do
             ]}
             style={"bottom: #{pct(tick, @axis_max)}%"}
           />
-
           <div class="chart-marks absolute inset-0 flex items-end gap-[2px]">
             <div
               :for={point <- @points}
@@ -109,19 +108,20 @@ defmodule RealinvoiceCloudWeb.Charts do
               <div
                 class="relative w-full max-w-7 rounded-t-[4px] bg-chart-1"
                 style={"height: #{pct(max(to_f(point.net), 0.0), @axis_max)}%"}
-              />
-
-              <%!-- tooltip --%>
+              /> <%!-- tooltip --%>
               <div class={[
                 "pointer-events-none absolute bottom-full z-10 mb-1 hidden w-max rounded-md border border-border",
                 "bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md group-hover:block",
                 tooltip_side(point, @points)
               ]}>
                 <p class="font-medium">{date(point.date)}</p>
+                
                 <p class="tabular-nums">Net {money(point.net)}</p>
+                
                 <p :if={positive?(point.credited)} class="text-muted-foreground tabular-nums">
                   Billed {money(point.gross)} · credited {money(point.credited)}
                 </p>
+                
                 <p class="text-muted-foreground">
                   {point.count} {if point.count == 1, do: "invoice", else: "invoices"}
                 </p>
@@ -130,8 +130,7 @@ defmodule RealinvoiceCloudWeb.Charts do
           </div>
         </div>
       </div>
-
-      <%!-- x axis --%>
+       <%!-- x axis --%>
       <div class="ml-14 mt-1.5 flex gap-[2px] text-2xs text-faint-foreground">
         <span
           :for={{point, index} <- Enum.with_index(@points)}
@@ -250,12 +249,13 @@ defmodule RealinvoiceCloudWeb.Charts do
             <title>{arc.row.label}: {money(arc.row.net)} ({share_label(arc.share)})</title>
           </circle>
         </svg>
+        
         <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
           <span :if={@center_value} class="text-sm font-semibold tabular-nums">{@center_value}</span>
           <span :if={@center_label} class="text-2xs text-tertiary-foreground">{@center_label}</span>
         </div>
       </div>
-
+      
       <ul class="w-full min-w-0 flex-1 space-y-1.5 text-sm">
         <li :for={arc <- @arcs} class="flex items-center gap-2">
           <span class={["size-2.5 shrink-0 rounded-[3px]", series_bg(arc.slot)]} />
@@ -263,6 +263,7 @@ defmodule RealinvoiceCloudWeb.Charts do
           <span class="tabular-nums text-muted-foreground">{share_label(arc.share)}</span>
           <span class="w-24 text-right font-medium tabular-nums">{money_short(arc.row.net)}</span>
         </li>
+        
         <li :if={@arcs == []} class="text-muted-foreground">Nothing billed in this period.</li>
       </ul>
     </div>
@@ -309,6 +310,7 @@ defmodule RealinvoiceCloudWeb.Charts do
           title={"#{label}: #{money(value)}"}
         />
       </div>
+      
       <ul class="grid gap-1.5 text-sm sm:grid-cols-3">
         <li :for={{{label, value}, n} <- Enum.with_index(@parts, 1)} class="flex items-center gap-2">
           <span class={["size-2.5 shrink-0 rounded-[3px]", series_bg(n)]} />
@@ -345,8 +347,9 @@ defmodule RealinvoiceCloudWeb.Charts do
             <span :if={!row[:href]}>{row.label}</span>
             <span :if={row[:meta]} class="ml-1.5 text-xs text-tertiary-foreground">{row.meta}</span>
           </span>
-          <span class="shrink-0 font-medium tabular-nums">{money(row.net)}</span>
+           <span class="shrink-0 font-medium tabular-nums">{money(row.net)}</span>
         </div>
+        
         <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div
             class="h-full rounded-full bg-chart-1"
@@ -354,6 +357,7 @@ defmodule RealinvoiceCloudWeb.Charts do
           />
         </div>
       </li>
+      
       <li :if={@rows == []} class="text-sm text-muted-foreground">{@empty}</li>
     </ul>
     """

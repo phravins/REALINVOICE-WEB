@@ -38,6 +38,16 @@ defmodule RealinvoiceCloudWeb.RegisterPagesLiveTest do
     refute html =~ ~s(href="/bills")
   end
 
+  test "receipts and vendor payments say which way the money moves", %{conn: conn} do
+    conn = log_in_user(conn, user_fixture())
+
+    {:ok, receipts, _html} = live(conn, ~p"/receipts")
+    assert has_element?(receipts, ~s{#receipts-intro a[href="/payments"]})
+
+    {:ok, payments, _html} = live(conn, ~p"/payments")
+    assert has_element?(payments, ~s{#payments-intro a[href="/receipts"]})
+  end
+
   test "purchase staff cannot open sales", %{conn: conn} do
     conn = log_in_user(conn, user_fixture(%{role: "purchase"}))
     assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/invoices")

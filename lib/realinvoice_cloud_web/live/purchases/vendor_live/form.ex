@@ -81,16 +81,14 @@ defmodule RealinvoiceCloudWeb.Purchases.VendorLive.Form do
             type="select"
             options={@states}
             prompt="Choose a state"
-          />
-          <.field_row field={@form[:pan]} label="PAN" maxlength="10" />
+          /> <.field_row field={@form[:pan]} label="PAN" maxlength="10" />
           <.field_row
             field={@form[:payment_terms_days]}
             label="Payment terms (days)"
             type="number"
             min="0"
             max="365"
-          />
-          <.field_row field={@form[:phone]} label="Phone" type="tel" />
+          /> <.field_row field={@form[:phone]} label="Phone" type="tel" />
           <.field_row field={@form[:email]} label="Email" type="email" />
           <.field_row
             field={@form[:address]}
@@ -98,9 +96,9 @@ defmodule RealinvoiceCloudWeb.Purchases.VendorLive.Form do
             type="textarea"
             rows="3"
             class="sm:col-span-2"
-          />
-          <.field_row field={@form[:active]} label="Active" type="checkbox" />
+          /> <.field_row field={@form[:active]} label="Active" type="checkbox" />
         </section>
+        
         <div class="flex gap-2">
           <.button id="save-vendor" phx-disable-with="Saving…">Save vendor</.button>
           <.link navigate={~p"/vendors"}><.button type="button" variant="ghost">Cancel</.button></.link>

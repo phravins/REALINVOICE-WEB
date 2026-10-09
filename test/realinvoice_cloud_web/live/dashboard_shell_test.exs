@@ -27,7 +27,9 @@ defmodule RealinvoiceCloudWeb.DashboardShellTest do
       %{conn: log_in_user(conn, user_fixture())}
     end
 
-    for {path, name} <- @sections do
+    # Settings swaps the sidebar for its own sections (SettingsTabsTest covers
+    # that), so only the app pages are expected to list every section.
+    for {path, name} <- @sections, path != "/settings" do
       test "#{name} renders with every section in the sidebar", %{conn: conn} do
         {:ok, _lv, html} = live(conn, unquote(path))
 

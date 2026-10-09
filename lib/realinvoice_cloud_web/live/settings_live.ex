@@ -55,8 +55,7 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
         owner?={@owner?}
         node_count={@node_count}
         active_node_count={@active_node_count}
-      />
-      <.about_tab :if={@tab == "about"} />
+      /> <.about_tab :if={@tab == "about"} />
     </SettingsShell.shell>
     """
   end
@@ -74,36 +73,36 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
     <section id="settings-profile">
       <div class="overflow-hidden rounded-xl border border-border">
         <div class="h-24 overflow-hidden">{Phoenix.HTML.raw(Banner.svg(@user))}</div>
-
+        
         <div class="flex flex-col gap-4 px-5 pb-5 sm:flex-row sm:items-end">
           <.user_avatar user={@user} size="lg" class="-mt-8 ring-4 ring-background" />
           <div class="min-w-0 flex-1">
             <p class="truncate text-base font-semibold">{Accounts.display_name(@user)}</p>
-
+            
             <p class="truncate text-sm text-muted-foreground">
               {@user.job_title || @user.email}
             </p>
           </div>
-
+          
           <div class="flex gap-2">
             <.link navigate={~p"/profile"}>
               <.button variant="outline" size="sm">View profile</.button>
             </.link>
-
+            
             <.link navigate={~p"/profile/edit"}>
               <.button size="sm">Edit profile</.button>
             </.link>
           </div>
         </div>
       </div>
-
+      
       <.detail_list class="mt-8">
         <:row label="Name">{@user.name || "—"}</:row>
-
+        
         <:row label="Job title">{@user.job_title || "—"}</:row>
-
+        
         <:row label="Phone">{@user.phone || "—"}</:row>
-
+        
         <:row label="Photo">
           {if @user.avatar_path, do: "Uploaded", else: "Initials (no photo yet)"}
         </:row>
@@ -124,18 +123,18 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
         />
         <.detail_list>
           <:row label="Email">{@user.email}</:row>
-
+          
           <:row label="Role">
             {Permissions.label(@user.role)}
             <span class="ml-2 text-muted-foreground">{Permissions.description(@user.role)}</span>
           </:row>
-
+          
           <:row label="Confirmed">{datetime(@user.confirmed_at)}</:row>
-
+          
           <:row label="Account created">{datetime(@user.inserted_at)}</:row>
         </.detail_list>
       </div>
-
+      
       <div>
         <.section_heading
           title="Signing in"
@@ -147,7 +146,7 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
               <.icon name="hero-check-circle" class="size-4 text-muted-foreground" /> Enabled
             </span>
           </:row>
-
+          
           <:row label="Email link">
             <span class="inline-flex items-center gap-1.5">
               <.icon name="hero-check-circle" class="size-4 text-muted-foreground" />
@@ -155,12 +154,12 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
             </span>
           </:row>
         </.detail_list>
-
+        
         <div class="mt-5 flex flex-wrap gap-2">
           <.link navigate={~p"/users/settings"}>
             <.button variant="outline" size="sm">Change email or password</.button>
           </.link>
-
+          
           <.link href={~p"/users/log-out"} method="delete">
             <.button variant="ghost" size="sm">Log out</.button>
           </.link>
@@ -226,7 +225,7 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
         <span class="m-2 block h-2 w-3/4 rounded-full bg-swatch-ink/50" />
         <span class="m-2 block h-2 w-2/3 rounded-full bg-swatch-ink/50" />
       </span>
-      <span class="mt-2 block px-1 text-sm font-medium">{@label}</span>
+       <span class="mt-2 block px-1 text-sm font-medium">{@label}</span>
     </button>
     """
   end
@@ -246,20 +245,20 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
         <:row label="Registered desks">
           {@node_count} {if @node_count == 1, do: "desk", else: "desks"}
         </:row>
-
+        
         <:row label="Able to sync">{@active_node_count} active</:row>
-
+        
         <:row label="Office desk">
           <.badge variant="secondary">{Sales.cloud_desk()}</.badge>
-          <span class="ml-2 text-muted-foreground">for invoices raised here</span>
+           <span class="ml-2 text-muted-foreground">for invoices raised here</span>
         </:row>
       </.detail_list>
-
+      
       <div class="mt-5">
         <.link :if={@owner?} navigate={~p"/nodes"}>
           <.button variant="outline" size="sm">Manage nodes</.button>
         </.link>
-
+        
         <p :if={!@owner?} class="text-sm text-muted-foreground">
           Only an owner can register or revoke a billing desk.
         </p>
@@ -279,11 +278,11 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
       <.section_heading title="About this server" />
       <.detail_list>
         <:row label="Application">RealInvoice — back office</:row>
-
+        
         <:row label="Version">{@version}</:row>
-
+        
         <:row label="GST home state">{@home_state}</:row>
-
+        
         <:row label="Sync endpoints">
           <code class="text-xs">POST /api/sync/ingest</code>
           · <code class="text-xs">GET /api/sync/pull</code>

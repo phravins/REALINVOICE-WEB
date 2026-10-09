@@ -109,7 +109,7 @@ defmodule RealinvoiceCloudWeb.Sales.ReceiptLive.New do
       current_scope={@current_scope}
       active={:receipts}
       title="Record receipt"
-      subtitle="Money received, set against the customer's open invoices"
+      subtitle="Money in — received from a customer, set against their open sales invoices"
     >
       <.settlement_form
         id="receipt-form"

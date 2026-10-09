@@ -89,11 +89,15 @@ defmodule RealinvoiceCloudWeb.Purchases.CategoryLive do
             <span class="font-medium">{c.name}</span>
             <span :if={!c.active} class="ml-1.5 text-xs text-tertiary-foreground">inactive</span>
           </:col>
+          
           <:col :let={c} label="Kind">{String.capitalize(c.kind)}</:col>
+          
           <:col :let={c} label="Usual GST" align="right">{percent(c.default_tax_rate)}</:col>
+          
           <:col :let={c} label="Input credit">
             {if c.itc_eligible, do: "Claimable", else: "Blocked"}
           </:col>
+          
           <:action :let={c}>
             <.button
               :if={can?(@current_scope, :manage_purchases)}
@@ -106,7 +110,7 @@ defmodule RealinvoiceCloudWeb.Purchases.CategoryLive do
             </.button>
           </:action>
         </.record_table>
-
+        
         <section
           :if={can?(@current_scope, :manage_purchases)}
           class="h-fit rounded-lg border border-border p-4"
@@ -138,8 +142,7 @@ defmodule RealinvoiceCloudWeb.Purchases.CategoryLive do
               field={@form[:itc_eligible]}
               label="Input tax credit can be claimed"
               type="checkbox"
-            />
-            <.field_row field={@form[:active]} label="Active" type="checkbox" />
+            /> <.field_row field={@form[:active]} label="Active" type="checkbox" />
             <div class="flex gap-2">
               <.button id="save-category" size="sm">Save</.button>
               <.button :if={@editing} type="button" size="sm" variant="ghost" phx-click="new">Cancel</.button>

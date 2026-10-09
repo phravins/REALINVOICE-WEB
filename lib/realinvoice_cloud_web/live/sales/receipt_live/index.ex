@@ -55,74 +55,112 @@ defmodule RealinvoiceCloudWeb.Sales.ReceiptLive.Index do
       current_scope={@current_scope}
       active={:receipts}
       title="Receipts"
-      subtitle="Money received from customers"
+      subtitle="Money in — received from customers against sales invoices"
     >
       <:actions>
         <.link :if={can?(@current_scope, :manage_receipts)} navigate={~p"/receipts/new"}>
           <.button size="sm"><.icon name="hero-plus" class="mr-1.5 size-4" /> Record receipt</.button>
         </.link>
       </:actions>
-
+      
       <div class="space-y-5">
+        <.money_flow_note id="receipts-intro" direction="in">
+          <span class="font-medium text-foreground">Money in.</span>
+          Record money a <strong class="font-medium text-foreground">customer paid you</strong>
+          against their sales invoices — a cheque, NEFT/RTGS, UPI or cash collected after a credit
+          sale. Invoices paid by Cash, Card or UPI at the counter are settled at sale and need no receipt.
+          Paying a supplier instead?
+          <.link
+            :if={can?(@current_scope, :view_purchases)}
+            navigate={~p"/payments"}
+            class="font-medium text-primary hover:underline"
+          >
+            Use vendor payments →
+          </.link>
+        </.money_flow_note>
+        
         <form id="receipt-filters" phx-change="filter" phx-submit="filter" class="max-w-md">
           <.input name="q" value={@q} placeholder="Customer or receipt number" phx-debounce="300" />
         </form>
-
+        
         <p class="text-sm text-muted-foreground">
           {length(@receipts)} {if length(@receipts) == 1, do: "receipt", else: "receipts"} ·
           <span class="font-medium text-foreground">Money received {money(@total)}</span>
         </p>
-
+        
         <.record_table
           :if={@receipts != []}
           id="receipts"
           rows={@receipts}
           row_id={&"receipt-#{&1.id}"}
         >
-          <:col :let={r} label="Receipt">
+          <:col :let={r} label="Receipt No">
             <span class={["font-medium", r.status == "cancelled" && "line-through"]}>{r.number}</span>
             <span :if={r.status == "cancelled"} class="ml-1 text-xs text-destructive">cancelled</span>
           </:col>
+          
           <:col :let={r} label="Date" class="whitespace-nowrap">{date(r.date)}</:col>
-          <:col :let={r} label="Customer">
+          
+          <:col :let={r} label="Received from">
             <.link navigate={~p"/customers/#{r.customer_id}"} class="hover:underline">{r.customer.name}</.link>
           </:col>
+          
           <:col :let={r} label="Mode">{r.mode}{if r.reference, do: " · #{r.reference}"}</:col>
-          <:col :let={r} label="Invoices settled">
+          
+          <:col :let={r} label="Against invoices">
             <span class="text-xs text-muted-foreground">{Enum.map_join(
               r.allocations,
               ", ",
               & &1.invoice.invoice_no
             )}</span>
           </:col>
-          <:col :let={r} label="TDS" align="right">{money(r.tds_amount)}</:col>
-          <:col :let={r} label="Received" align="right">{money(r.amount)}</:col>
+          
+          <:col :let={r} label="TDS by customer" align="right">{money(r.tds_amount)}</:col>
+          
+          <:col :let={r} label="Amount received" align="right">
+            <span class={["font-medium", r.status == "active" && "text-chart-3"]}>
+              +{money(r.amount)}
+            </span>
+          </:col>
+          
           <:action :let={r}>
-            <a
-              href={~p"/receipts/#{r}/print"}
-              target="_blank"
-              class="mr-1 text-xs text-primary hover:underline"
-            >Voucher</a>
-            <form
-              :if={r.status == "active" and can?(@current_scope, :delete_records)}
-              phx-submit="cancel"
-              class="inline-flex"
-            >
-              <input type="hidden" name="record_id" value={r.id} />
-              <input type="hidden" name="reason" value="Entered in error" />
-              <.button
-                type="submit"
-                size="sm"
-                variant="ghost"
-                data-confirm={"Cancel #{r.number}? Its invoices become unpaid again."}
-              >Cancel</.button>
-            </form>
+            <div class="flex items-center justify-end gap-1">
+              <a
+                href={~p"/receipts/#{r}/print"}
+                target="_blank"
+                aria-label={"Print receipt voucher #{r.number}"}
+                title="Print receipt voucher"
+                class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <.icon name="hero-printer" class="size-4" />
+              </a>
+              
+              <form
+                :if={r.status == "active" and can?(@current_scope, :delete_records)}
+                phx-submit="cancel"
+                class="inline-flex"
+              >
+                <input type="hidden" name="record_id" value={r.id} />
+                <input type="hidden" name="reason" value="Entered in error" />
+                <.button
+                  type="submit"
+                  size="icon"
+                  variant="ghost"
+                  class="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  aria-label={"Cancel receipt #{r.number}"}
+                  title="Cancel receipt"
+                  data-confirm={"Cancel #{r.number}? Its invoices become unpaid again."}
+                >
+                  <.icon name="hero-x-circle" class="size-4" />
+                </.button>
+              </form>
+            </div>
           </:action>
         </.record_table>
-
+        
         <.empty_state
           :if={@receipts == []}
-          icon="hero-banknotes"
+          icon="hero-arrow-down-left"
           title="No receipts yet"
           message="Record money received against credit sales to track who owes you."
         />

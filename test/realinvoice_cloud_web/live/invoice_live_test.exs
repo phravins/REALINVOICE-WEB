@@ -291,4 +291,33 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
     assert_receive {:invoice_created, %{id: id}}
     assert id == invoice.id
   end
+
+  describe "row actions" do
+    test "offers edit, download and cancel; cancel asks for a reason", %{conn: conn} do
+      invoice = invoice_fixture(%{store_node_id: Sales.cloud_desk()})
+
+      {:ok, lv, _html} = live(conn, ~p"/invoices")
+
+      assert has_element?(
+               lv,
+               ~s{#invoice-#{invoice.id} a[href="/invoices/#{invoice.id}/download"]}
+             )
+
+      lv |> element(~s{#invoice-#{invoice.id} button[phx-click="start_cancel"]}) |> render_click()
+      assert has_element?(lv, "#cancel-invoice-dialog")
+
+      lv |> form("#cancel-invoice-form", %{"reason" => "Duplicate"}) |> render_submit()
+
+      refute has_element?(lv, "#cancel-invoice-dialog")
+      assert Sales.cancelled?(Sales.get_invoice!(invoice.id))
+    end
+
+    test "cancel is disabled for a desk invoice", %{conn: conn} do
+      invoice = invoice_fixture(%{store_node_id: "POS-01"})
+
+      {:ok, lv, _html} = live(conn, ~p"/invoices")
+
+      assert has_element?(lv, "#invoice-#{invoice.id} button[aria-label^='Cancel'][disabled]")
+    end
+  end
 end
