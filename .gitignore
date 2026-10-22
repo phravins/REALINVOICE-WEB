@@ -37,4 +37,4 @@ npm-debug.log
 
 
 # Files people upload (avatars). Never part of the source tree.
-/priv/static/uploads/
+/priv/uploads/

@@ -11,10 +11,14 @@ defmodule RealinvoiceCloudWeb.UserAuth do
   # the session validity setting in UserToken.
   @max_cookie_age_in_days 14
   @remember_me_cookie "_realinvoice_cloud_web_user_remember_me"
+  # Encrypted rather than merely signed, for the same reason as the session
+  # cookie: its value is a working session token. Secure wherever the site is
+  # served over HTTPS (config/prod.exs).
   @remember_me_options [
-    sign: true,
+    encrypt: true,
     max_age: @max_cookie_age_in_days * 24 * 60 * 60,
-    same_site: "Lax"
+    same_site: "Lax",
+    secure: Application.compile_env(:realinvoice_cloud, :secure_cookies, false)
   ]
 
   # How old the session token should be before a new one is issued. When a request is made
@@ -80,7 +84,7 @@ defmodule RealinvoiceCloudWeb.UserAuth do
     if token = get_session(conn, :user_token) do
       {token, conn}
     else
-      conn = fetch_cookies(conn, signed: [@remember_me_cookie])
+      conn = fetch_cookies(conn, encrypted: [@remember_me_cookie])
 
       if token = conn.cookies[@remember_me_cookie] do
         {token, conn |> put_token_in_session(token) |> put_session(:user_remember_me, true)}

@@ -127,7 +127,7 @@ defmodule RealinvoiceCloud.Accounts.LoginThrottle do
 
     if count > 0 do
       Logger.info(
-        "[login-throttle] cleared #{count} failed attempt(s) for #{email} after success"
+        "[login-throttle] cleared #{count} failed attempt(s) for #{loggable(email)} after success"
       )
     end
 
@@ -186,7 +186,7 @@ defmodule RealinvoiceCloud.Accounts.LoginThrottle do
     cond do
       count == max_failures ->
         Logger.warning(
-          "[login-throttle] #{scope} #{value} reached #{count} failed sign-in attempts " <>
+          "[login-throttle] #{scope} #{loggable(value)} reached #{count} failed sign-in attempts " <>
             "in #{config(:window_minutes)}m and is now blocked (from #{ip})"
         )
 
@@ -194,7 +194,7 @@ defmodule RealinvoiceCloud.Accounts.LoginThrottle do
         # Still trying while blocked is the interesting signal: a person who
         # forgot their password stops, a script does not.
         Logger.warning(
-          "[login-throttle] #{scope} #{value} attempted again while blocked " <>
+          "[login-throttle] #{scope} #{loggable(value)} attempted again while blocked " <>
             "(#{count} failures in #{config(:window_minutes)}m, from #{ip})"
         )
 
@@ -227,5 +227,17 @@ defmodule RealinvoiceCloud.Accounts.LoginThrottle do
     :realinvoice_cloud
     |> Application.get_env(__MODULE__, [])
     |> Keyword.get(key, Keyword.fetch!(@defaults, key))
+  end
+
+  @doc """
+  A caller-supplied value made safe for one log line: control characters are
+  replaced, so a crafted email cannot forge extra log entries, and it is capped
+  at 160 characters.
+  """
+  def loggable(value) do
+    value
+    |> to_string()
+    |> String.slice(0, 160)
+    |> String.replace(~r/[\x00-\x1f\x7f]/u, "?")
   end
 end

@@ -187,7 +187,9 @@ RESEED=1 mix run priv/repo/seeds.exs
 ```
 
 That discards and regenerates the billing data only; staff accounts are left
-alone.
+alone. Outside dev and test the script creates the owner account only — it
+requires `ADMIN_PASSWORD` rather than falling back to the development default,
+never adds sample data, and refuses `RESEED`.
 
 ## Sync API
 
@@ -427,7 +429,10 @@ config :realinvoice_cloud, RealinvoiceCloud.Accounts.LoginThrottle,
 
 The emailed sign-in link is not rate limited by this: it proves control of the
 mailbox rather than guessing a secret, and blocking it would lock out the person
-trying to recover. Throttling *requests* for those links is a separate job.
+trying to recover. *Requests* for those links are limited separately — at most
+three per person in any 15 minutes, counted from the link tokens already issued
+— so the form cannot be used to flood someone's inbox. The screen says the same
+thing whether a link was sent, withheld, or the address has no account.
 
 Signed-in users can change their own email and password at `/users/settings`.
 Forgotten passwords are handled by the "email me a link" option on the login
@@ -445,14 +450,57 @@ office (net of credit notes), their recent activity and quick actions.
     user text — which is why it is safe to inline.
   * **Photos** upload straight from the page (JPG, PNG or WebP, up to 2 MB) and
     replace the initials avatar everywhere, the top bar included. They are written
-    under `RealinvoiceCloudWeb.Uploads.uploads_dir/0` — `priv/static/uploads` by
+    under `RealinvoiceCloudWeb.Uploads.uploads_dir/0` — `priv/uploads` by
     default, which suits development and a single server. **A deployment that
     replaces its release on each deploy must point `:uploads_dir` at persistent
-    storage**, or photos vanish on the next deploy.
+    storage**, or photos vanish on the next deploy. Photos are served to
+    signed-in staff only; see [Security](#security).
 
 **Settings** (`/settings?tab=…`) is split into Profile, Account & security,
 Appearance (light / dark / system), Billing desks and About; each tab has its own
 URL so it can be linked to.
+
+## Security
+
+What protects what, so a change can be checked against it. Each item has a test
+in `test/realinvoice_cloud/security_test.exs` or
+`test/realinvoice_cloud_web/security_test.exs` written as the attack itself.
+
+  * **A desk can only write as itself.** Its token decides its node; the
+    payload's `store_node_id`, `node_id` and any primary key are ignored — on
+    the document *and* on every line nested inside it. An item is reached only
+    through the desk's own `item_client_id`.
+  * **Sync identity is ingest's alone.** Back-office create/update functions
+    drop `node_id` and `client_id`, so no form can attach an office record to a
+    desk's client id (the desk's next sync would overwrite it) or detach one.
+  * **Uploads are checked and contained.** A photo must *be* a JPEG, PNG or WebP
+    by its first bytes, and is stored under a random name with the extension of
+    what it is. Uploads live outside `priv/static`, are served only to signed-in
+    staff, and always with `nosniff` and `content-security-policy: default-src
+    'none'; sandbox`.
+  * **Content-Security-Policy on every page**
+    (`RealinvoiceCloudWeb.Plugs.ContentSecurityPolicy`): scripts from this origin
+    only, the one inline script admitted by a per-response nonce, no plugins, no
+    framing, forms post only here. A new inline script needs
+    `nonce={@csp_nonce}`; a third-party script or font needs the policy widened
+    on purpose.
+  * **Cookies.** The session and remember-me cookies are encrypted (they carry a
+    working session token), `HttpOnly`, `SameSite=Lax`, and `Secure` in
+    production.
+  * **Logs** never carry passwords, sign-in tokens or a desk's rows (customer
+    names, GSTINs, phone numbers) — see `:filter_parameters` in
+    `config/config.exs` — and caller-supplied values in the sign-in logs have
+    control characters stripped so they cannot forge log lines.
+  * **Profiles count only the office's own records**, because `created_by` on a
+    synced row is whatever the desk sent.
+
+Before going live:
+
+  * set `SECRET_KEY_BASE`, `PHX_HOST` and a strong `ADMIN_PASSWORD`;
+  * use TLS to the database (`ssl: true` in `config/runtime.exs`) unless it is on
+    the same host;
+  * behind a reverse proxy, configure `RemoteIp` with the proxy's ranges (see
+    [Sign-in rate limiting](#sign-in-rate-limiting)).
 
 ## Design
 

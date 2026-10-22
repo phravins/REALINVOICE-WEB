@@ -1,14 +1,17 @@
 defmodule RealinvoiceCloudWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :realinvoice_cloud
 
-  # The session will be stored in the cookie and signed,
-  # this means its contents can be read but not tampered with.
-  # Set :encryption_salt if you would also like to encrypt it.
+  # The session is stored in the cookie, signed *and* encrypted: it holds the
+  # session token, which must not be readable by anything that merely sees the
+  # cookie (a proxy log, a shared machine's profile). `secure` is on wherever
+  # the site is served over HTTPS (config/prod.exs).
   @session_options [
     store: :cookie,
     key: "_realinvoice_cloud_key",
     signing_salt: "hsDXkCZd",
-    same_site: "Lax"
+    encryption_salt: "zbUL6g0W",
+    same_site: "Lax",
+    secure: Application.compile_env(:realinvoice_cloud, :secure_cookies, false)
   ]
 
   socket "/live", Phoenix.LiveView.Socket,

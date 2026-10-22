@@ -88,6 +88,17 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# Request parameters whose values never reach the logs. Beyond passwords: the
+# one-time token in a sign-in link (a working credential until used), and a
+# desk's sync rows, which carry customer names, GSTINs and phone numbers.
+# Phoenix matches these as substrings of the key, so "token" covers
+# `user[token]` and "password" covers `current_password`.
+config :phoenix, :filter_parameters, ["password", "token", "secret", "rows"]
+
+# Cookies are sent over HTTPS only where the site is served over HTTPS; see
+# config/prod.exs. Read at compile time by the endpoint and RealinvoiceCloudWeb.UserAuth.
+config :realinvoice_cloud, :secure_cookies, false
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

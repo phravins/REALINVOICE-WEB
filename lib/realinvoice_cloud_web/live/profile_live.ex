@@ -107,16 +107,23 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
     if entry.done? do
       user = socket.assigns.user
 
-      path =
+      stored =
         consume_uploaded_entry(socket, entry, fn %{path: tmp} ->
           {:ok, Uploads.store_avatar(user.id, tmp, entry.client_name)}
         end)
 
-      old = user.avatar_path
-      {:ok, user} = Accounts.update_user_avatar(user, path)
-      Uploads.delete_avatar(old)
+      case stored do
+        {:ok, path} ->
+          old = user.avatar_path
+          {:ok, user} = Accounts.update_user_avatar(user, path)
+          Uploads.delete_avatar(old)
 
-      {:noreply, socket |> put_user(user) |> put_flash(:info, "Photo updated.")}
+          {:noreply, socket |> put_user(user) |> put_flash(:info, "Photo updated.")}
+
+        # The name said image; the bytes did not. Keep the photo they had.
+        {:error, :not_an_image} ->
+          {:noreply, put_flash(socket, :error, "That file is not a JPG, PNG or WebP image.")}
+      end
     else
       {:noreply, socket}
     end

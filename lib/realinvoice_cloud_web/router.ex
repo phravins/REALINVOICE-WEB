@@ -10,6 +10,7 @@ defmodule RealinvoiceCloudWeb.Router do
     plug :put_root_layout, html: {RealinvoiceCloudWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug RealinvoiceCloudWeb.Plugs.ContentSecurityPolicy
     plug :fetch_current_scope_for_user
   end
 
@@ -17,9 +18,8 @@ defmodule RealinvoiceCloudWeb.Router do
     plug :accepts, ["json"]
   end
 
-  # The sync ingest API. Token-gated, but see
-  # RealinvoiceCloudWeb.Plugs.RequireSyncToken: the check is deliberately
-  # trivial at this stage and is not authentication.
+  # The sync ingest API, authenticated per billing desk by its API token — see
+  # RealinvoiceCloudWeb.Plugs.RequireSyncToken. No session, so no CSRF token.
   pipeline :sync_api do
     plug :accepts, ["json"]
     plug RealinvoiceCloudWeb.Plugs.RequireSyncToken
@@ -85,6 +85,11 @@ defmodule RealinvoiceCloudWeb.Router do
     end
 
     post "/users/update-password", UserSessionController, :update_password
+
+    # People's uploads (profile photos). Behind the login rather than served as
+    # static files, and with headers that keep a browser from ever running one
+    # as a page — see RealinvoiceCloudWeb.Plugs.ServeUploads.
+    forward "/uploads", Plugs.ServeUploads
   end
 
   scope "/", RealinvoiceCloudWeb do

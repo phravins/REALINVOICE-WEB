@@ -52,7 +52,9 @@ defmodule RealinvoiceCloud.Sync do
     * **The desk cannot attribute rows to another desk.** The desk is whichever
       node's token authenticated the request; `store_node_id` is taken from that
       node's name and overwrites anything in the payload. A node cannot claim to
-      be a different node than the token it presented.
+      be a different node than the token it presented. That holds for lines
+      nested inside a document too: their `node_id` is the authenticated node's
+      and any primary key they carry (`item_id`, `id`, …) is dropped.
     * **Client ids are scoped to the node.** Two desks may generate the same
       client id for unrelated rows, so the identity of a synced row is
       (node, client_id) — never the client id alone.
@@ -166,6 +168,19 @@ defmodule RealinvoiceCloud.Sync do
     |> Map.put("store_node_id", node.name)
     |> Map.put("node_id", node.id)
   end
+
+  # A line nested inside its document never went through prepare_data/2, so it
+  # gets the same treatment here: without it a desk could file a line under
+  # another desk's node id (squatting that desk's client ids) or attach it to
+  # an item it does not own by naming the item's primary key.
+  defp prepare_line(line, %Node{} = node) when is_map(line) do
+    line
+    |> stringify()
+    |> Map.drop(["id", "invoice_id", "credit_note_id", "item_id", "node_id"])
+    |> Map.put("node_id", node.id)
+  end
+
+  defp prepare_line(line, _node), do: line
 
   ## Processing
 
@@ -295,7 +310,7 @@ defmodule RealinvoiceCloud.Sync do
       parent_item.data
       |> Map.get("lines", [])
       |> List.wrap()
-      |> Enum.map(&stringify/1)
+      |> Enum.map(&prepare_line(&1, parent_item.node))
 
     standalone =
       items

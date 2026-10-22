@@ -83,6 +83,24 @@ the generated Phoenix guidance below:
   and a second import of the same name does not compile. Uploads go through
   `RealinvoiceCloudWeb.Uploads`; production needs `:uploads_dir` on persistent
   storage.
+- **Security rules** (README "Security"; each has an attack-shaped test in the
+  two `security_test.exs` files — keep them passing):
+  - Ingest sets `node_id` on everything it writes, **nested lines included**,
+    and drops any primary key a desk sends. Never cast a foreign key straight
+    from the wire.
+  - Back-office writes never set `node_id` / `client_id` (`office_attrs/1` in
+    `Billing`) — those are the desk's sync identity.
+  - Uploads are sniffed by content (`Uploads.store_avatar/3`), stored outside
+    `priv/static` under random names, and served only through
+    `Plugs.ServeUploads` behind the login. Never add `uploads` to
+    `static_paths/0`, and never accept SVG.
+  - Every page has a CSP with a per-request nonce. **An inline `<script>` needs
+    `nonce={@csp_nonce}`** or the browser will refuse it; prefer app.js.
+  - New sensitive request params (tokens, secrets, bulk PII) go in
+    `:filter_parameters`. Log caller-supplied strings through
+    `LoginThrottle.loggable/1` or `inspect/1`, never raw.
+  - Anything shown on someone's profile is scoped to the CLOUD desk; a desk
+    controls `created_by` on its own rows.
 - **Ingest lives in `RealinvoiceCloud.Sync`**, behind `POST /api/sync/ingest`.
   Its rules — idempotency by the desk's `client_id`, append-only invoices,
   upserted customers/items, one transaction per row so a bad row does not sink

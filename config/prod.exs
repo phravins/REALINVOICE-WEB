@@ -20,6 +20,10 @@ config :realinvoice_cloud, RealinvoiceCloudWeb.Endpoint,
     ]
   ]
 
+# force_ssl redirects every request to HTTPS, so the session and remember-me
+# cookies can be marked Secure and never travel in clear.
+config :realinvoice_cloud, :secure_cookies, true
+
 # Configure Swoosh API Client
 config :swoosh, api_client: Swoosh.ApiClient.Req
 
