@@ -74,7 +74,12 @@ config :logger, :default_formatter,
 
 config :phoenix, :json_library, Jason
 
-# Never write credentials or tax identifiers into request logs.
-config :phoenix, :filter_parameters, ~w(password token secret signature authorization gstin pan)
+# Request parameters whose values never reach the logs: credentials (passwords,
+# sign-in tokens, sync signatures), tax identifiers, and a desk's sync rows,
+# which carry customer names, GSTINs and phone numbers. Phoenix matches these
+# as substrings of the key, so "token" covers `user[token]`.
+config :phoenix,
+       :filter_parameters,
+       ~w(password token secret signature authorization gstin pan rows)
 
 import_config "#{config_env()}.exs"

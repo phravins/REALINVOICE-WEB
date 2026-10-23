@@ -70,6 +70,21 @@ Put new code in the folder of its domain. Module names match their paths.
   random name, stored outside `priv/static`. They are served only by
   `Documents.AttachmentController`. Never put private files under
   `Plug.Static`.
+- **Profile photos** go through `RealinvoiceCloudWeb.Uploads.store_avatar/3`
+  (magic-byte check, random name, outside `priv/static`) and are served only by
+  `Plugs.ServeUploads` behind the login. Never add `uploads` to
+  `static_paths/0`, and never accept SVG.
+- **Sync identity is ingest's alone.** Office writes to customers and items pass
+  their attrs through `Sales.office_attrs/1`, which drops `node_id` and
+  `client_id`. Ingest stamps `node_id` on every row *and every nested line*, and
+  drops any primary key a desk sends — never cast a foreign key from the wire.
+- **Profiles** (`Sales.profile_stats/2`, `recent_activity/2`) are scoped to the
+  CLOUD desk: a desk controls `created_by` on the rows it sends.
+- New sensitive request params (tokens, secrets, bulk PII) go in
+  `:filter_parameters`. Log caller-supplied strings through
+  `LoginThrottle.loggable/1` or `inspect/1`, never raw.
+- The attack-shaped tests in the two `security_test.exs` files guard these
+  rules; keep them passing.
 - **Exports** go through `Exports.Csv`, which neutralises formula injection.
   The backup never includes password hashes, session tokens, token hashes or
   signing secrets.

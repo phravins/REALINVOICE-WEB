@@ -54,7 +54,9 @@ mix phx.server     # http://localhost:4000
 ```
 
 The seeded owner is `admin@realinvoice.local` / `realinvoice-dev-password`.
-Override it with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+Override it with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Outside dev and test the
+seed script requires `ADMIN_PASSWORD` instead of falling back to that default,
+adds no sample data, and refuses `RESEED`.
 
 The local database uses the standard `PGUSER`, `PGPASSWORD`, `PGHOST`,
 `PGPORT` and `PGDATABASE` variables.
@@ -69,7 +71,7 @@ The local database uses the standard `PGUSER`, `PGPASSWORD`, `PGHOST`,
 | `PHX_HOST`, `PORT`, `PHX_SERVER=true` | endpoint |
 | `SYNC_VAULT_KEY` | 32+ bytes; encrypts desk signing secrets. Derived from `SECRET_KEY_BASE` when unset |
 | `PRIVATE_UPLOADS_DIR` | persistent directory for purchase-bill attachments, outside the release |
-| `UPLOADS_DIR` | profile photos (public) |
+| `UPLOADS_DIR` | persistent directory for profile photos (served to signed-in staff only) |
 | `INVOICE_PDF_BROWSER` | Chrome/Chromium/Edge used to render PDFs |
 | `INVOICE_BUSINESS_*` | first-run defaults for the company profile only; Settings → Company takes over once saved |
 
@@ -82,7 +84,9 @@ HTTP outright. Behind a proxy, forward `X-Forwarded-Proto: https`.
   production, and lasts 14 days.
 - **Headers.** Every page has a Content-Security-Policy (no inline script, no
   framing) and a strict referrer policy.
-- **Sign-in.** Password sign-ins are rate limited per email and per IP.
+- **Sign-in.** Password sign-ins are rate limited per email and per IP, and
+  emailed sign-in links to three per person per 15 minutes (so the form cannot
+  flood an inbox). The remember-me cookie is encrypted like the session.
   Deactivating a user ends their sessions immediately.
 - **Authorisation.** Permissions are checked on every page, every write event,
   and again inside the domain code.
@@ -92,8 +96,21 @@ HTTP outright. Behind a proxy, forward `X-Forwarded-Proto: https`.
   past office documents read-only.
 - **Attachments.** Stored outside the web root under random names, checked by
   their bytes, and served only as downloads to permitted roles.
+- **Profile photos.** Must be a JPEG, PNG or WebP by their bytes, stored under
+  random names outside `priv/static`, and served only to signed-in staff with
+  `nosniff` and a sandboxing CSP (`Plugs.ServeUploads`).
+- **Office forms** cannot set a record's sync identity (`node_id`,
+  `client_id`), so they cannot hijack or detach a desk's record.
+- **Profiles** count only the office's own records; a desk controls
+  `created_by` on the rows it sends.
 - **CSV exports.** Neutralise spreadsheet formula injection.
-- **Logs.** Filter passwords, tokens, signatures and tax identifiers.
+- **Logs.** Filter passwords, tokens, signatures, tax identifiers and a desk's
+  sync rows (customer names and phone numbers). Caller-supplied text in sign-in
+  logs has control characters stripped, so it cannot forge log lines.
+
+Each of these protections against a known attack has a test written as that
+attack in `test/realinvoice_cloud/security_test.exs` or
+`test/realinvoice_cloud_web/security_test.exs`.
 
 ### Desk sync
 
@@ -101,7 +118,9 @@ Desks authenticate with a per-desk API token, stored as a SHA-256 hash. Each
 request is signed with HMAC-SHA256 using a per-desk signing secret, stored
 AES-256-GCM encrypted. Requests include a timestamp and a single-use nonce, so a
 captured request cannot be replayed or altered. Sync is rate limited per desk
-and per IP, and credentials can be rotated with a 24-hour grace period.
+and per IP, and credentials can be rotated with a 24-hour grace period. A desk
+can only write as itself: its node id is stamped on every row and on every line
+nested inside a document, and any primary key it sends is ignored.
 
 The full contract for the desktop app is in
 [`docs/SYNC_PROTOCOL.md`](docs/SYNC_PROTOCOL.md):

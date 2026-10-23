@@ -53,6 +53,11 @@ defmodule RealinvoiceCloudWeb.Router do
     get "/exports/:register", Exports.RegisterExportController, :register
 
     post "/users/update-password", UserSessionController, :update_password
+
+    # People's uploads (profile photos). Behind the login rather than served as
+    # static files, and with headers that keep a browser from ever running one
+    # as a page — see RealinvoiceCloudWeb.Plugs.ServeUploads.
+    forward "/uploads", Plugs.ServeUploads
   end
 
   # Every screen. Each LiveView also requires the permission it needs.

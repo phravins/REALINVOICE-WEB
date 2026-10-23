@@ -44,7 +44,7 @@ defmodule RealinvoiceCloudWeb.UserSessionController do
     case LoginThrottle.check(email, ip) do
       {:blocked, block} ->
         Logger.warning(
-          "[login-throttle] refused a sign-in for #{String.slice(email, 0, 160)} from #{ip} " <>
+          "[login-throttle] refused a sign-in for #{LoginThrottle.loggable(email)} from #{ip} " <>
             "(blocked by #{block.scope}, #{block.failures} failures, " <>
             "#{block.retry_after_seconds}s remaining)"
         )

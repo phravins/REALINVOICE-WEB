@@ -740,7 +740,7 @@ defmodule RealinvoiceCloud.Sales do
   def create_customer(%Scope{} = scope, attrs) do
     attrs =
       attrs
-      |> Map.new(fn {key, value} -> {to_string(key), value} end)
+      |> office_attrs()
       |> Map.put("store_node_id", @cloud_desk)
       |> Map.put("created_by", scope.user.email)
 
@@ -764,7 +764,7 @@ defmodule RealinvoiceCloud.Sales do
   def update_customer(%Scope{} = scope, %Customer{} = customer, attrs) do
     attrs =
       attrs
-      |> Map.new(fn {key, value} -> {to_string(key), value} end)
+      |> office_attrs()
       |> Map.drop(["store_node_id", "created_by"])
 
     with :ok <- Permissions.authorize(scope, :manage_sales) do
@@ -781,6 +781,22 @@ defmodule RealinvoiceCloud.Sales do
         end
       end)
     end
+  end
+
+  @doc """
+  What a back-office form may set on a customer or item: the attrs with string
+  keys, less `id`, `node_id` and `client_id`.
+
+  The changesets cast `node_id` and `client_id` because ingest needs them, but
+  they are a desk's sync identity: set from a form they would let someone attach
+  an office record to a desk's client id (so the desk's next sync overwrites it)
+  or detach a desk's record (so its next sync duplicates it). Only
+  `RealinvoiceCloud.Connectivity.Ingest` sets them.
+  """
+  def office_attrs(attrs) do
+    attrs
+    |> Map.new(fn {key, value} -> {to_string(key), value} end)
+    |> Map.drop(["id", "node_id", "client_id"])
   end
 
   @doc """
@@ -818,13 +834,20 @@ defmodule RealinvoiceCloud.Sales do
   What one person has done in the back office, by the email recorded on what
   they created. Billed figures are net of credit notes raised against those
   invoices — the same rule as every other revenue figure here.
+
+  Only the office's own records count. `created_by` on a synced row is whatever
+  the desk sent, so matching on it alone would let a desk put words in a staff
+  member's mouth.
   """
   def profile_stats(email, today \\ Date.utc_today()) when is_binary(email) do
     month_start = Date.beginning_of_month(today)
 
     mine =
       Invoice
-      |> where([i], i.created_by == ^email and i.status == "issued")
+      |> where(
+        [i],
+        i.created_by == ^email and i.status == "issued" and i.store_node_id == @cloud_desk
+      )
       |> with_credit_totals()
       |> Repo.all()
 
@@ -839,7 +862,10 @@ defmodule RealinvoiceCloud.Sales do
       billed_all_time: sum_net(mine),
       billed_this_month: sum_net(this_month),
       invoices_this_month: length(this_month),
-      customer_count: Repo.aggregate(where(Customer, [c], c.created_by == ^email), :count)
+      customer_count:
+        Customer
+        |> where([c], c.created_by == ^email and c.store_node_id == @cloud_desk)
+        |> Repo.aggregate(:count)
     }
   end
 
@@ -854,7 +880,7 @@ defmodule RealinvoiceCloud.Sales do
   def recent_activity(email, limit \\ 8) when is_binary(email) do
     invoices =
       Invoice
-      |> where([i], i.created_by == ^email)
+      |> where([i], i.created_by == ^email and i.store_node_id == @cloud_desk)
       |> with_credit_totals()
       |> order_by([i], desc: i.inserted_at, desc: i.id)
       |> limit(^limit)
@@ -864,7 +890,7 @@ defmodule RealinvoiceCloud.Sales do
 
     customers =
       Customer
-      |> where([c], c.created_by == ^email)
+      |> where([c], c.created_by == ^email and c.store_node_id == @cloud_desk)
       |> order_by([c], desc: c.inserted_at, desc: c.id)
       |> limit(^limit)
       |> Repo.all()

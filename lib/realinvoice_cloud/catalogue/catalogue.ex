@@ -65,7 +65,7 @@ defmodule RealinvoiceCloud.Catalogue do
   def create_item(%Scope{} = scope, attrs) do
     attrs =
       attrs
-      |> Map.new(fn {key, value} -> {to_string(key), value} end)
+      |> Sales.office_attrs()
       |> Map.put("store_node_id", Sales.cloud_desk())
 
     with :ok <- Permissions.authorize(scope, :manage_catalogue) do
@@ -99,7 +99,7 @@ defmodule RealinvoiceCloud.Catalogue do
   def update_item(%Scope{} = scope, %Item{} = item, attrs) do
     attrs =
       attrs
-      |> Map.new(fn {key, value} -> {to_string(key), value} end)
+      |> Sales.office_attrs()
       |> Map.delete("store_node_id")
 
     with :ok <- Permissions.authorize(scope, :manage_catalogue) do

@@ -12,16 +12,35 @@
 #
 #     ADMIN_EMAIL=ops@osworks.in ADMIN_PASSWORD='…' mix run priv/repo/seeds.exs
 #
-# The default password below is for local development only. Always pass
-# ADMIN_PASSWORD when seeding anything that is not a throwaway database.
+# The default password below is for local development only. In production
+# ADMIN_PASSWORD is required, and no sample data is created (RESEED is refused).
 
 alias RealinvoiceCloud.Accounts
+alias RealinvoiceCloud.Catalogue
 alias RealinvoiceCloud.Sales
 
 ## Staff account ############################################################
 
+# Anything but a dev or test checkout is treated as production — including a
+# release, where Mix is not loaded at all.
+production? = not (Code.ensure_loaded?(Mix) and Mix.env() in [:dev, :test])
+
 email = System.get_env("ADMIN_EMAIL") || "admin@realinvoice.local"
-password = System.get_env("ADMIN_PASSWORD") || "realinvoice-dev-password"
+
+password =
+  case System.get_env("ADMIN_PASSWORD") do
+    value when value not in [nil, ""] ->
+      value
+
+    _unset when production? ->
+      # A published default password on the owner account would be the first
+      # thing anyone tried.
+      IO.puts("Refusing to seed: set ADMIN_PASSWORD (and ADMIN_EMAIL) in production.")
+      System.halt(1)
+
+    _unset ->
+      "realinvoice-dev-password"
+  end
 
 case Accounts.get_user_by_email(email) do
   nil ->
@@ -392,6 +411,12 @@ summary = fn {customers, items, invoices, credit_notes} ->
 end
 
 cond do
+  # Sample invoices have no place in a live account, and RESEED deletes every
+  # billing record first.
+  production? ->
+    if reseed?, do: IO.puts("RESEED is refused in production; billing data left untouched.")
+    IO.puts("Skipping sample billing data in production.")
+
   reseed? ->
     Sales.delete_all_billing_data!()
     IO.puts("Rebuilt sample billing data: " <> summary.(SampleBilling.run()))

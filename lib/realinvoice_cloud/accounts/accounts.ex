@@ -428,14 +428,37 @@ defmodule RealinvoiceCloud.Accounts do
     UserNotifier.deliver_update_email_instructions(user, update_email_url_fun.(encoded_token))
   end
 
+  @max_login_links 3
+  @login_link_window_minutes 15
+
   @doc """
   Delivers the magic link login instructions to the given user.
+
+  At most #{@max_login_links} links are sent per person in any
+  #{@login_link_window_minutes} minutes — counted from the unused link tokens
+  already issued — so the form cannot be used to flood someone's inbox. Past
+  that it returns `{:error, :rate_limited}` and sends nothing; the login screen
+  shows the same message either way, so the limit reveals nothing about which
+  emails have accounts.
   """
   def deliver_login_instructions(%User{} = user, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1) do
-    {encoded_token, user_token} = UserToken.build_email_token(user, "login")
-    Repo.insert!(user_token)
-    UserNotifier.deliver_login_instructions(user, magic_link_url_fun.(encoded_token))
+    if recent_login_links(user) >= @max_login_links do
+      {:error, :rate_limited}
+    else
+      {encoded_token, user_token} = UserToken.build_email_token(user, "login")
+      Repo.insert!(user_token)
+      UserNotifier.deliver_login_instructions(user, magic_link_url_fun.(encoded_token))
+    end
+  end
+
+  defp recent_login_links(%User{id: user_id}) do
+    since = DateTime.add(DateTime.utc_now(:second), -@login_link_window_minutes, :minute)
+
+    from(t in UserToken,
+      where: t.user_id == ^user_id and t.context == "login" and t.inserted_at > ^since
+    )
+    |> Repo.aggregate(:count)
   end
 
   @doc """

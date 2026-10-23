@@ -26,7 +26,9 @@ defmodule RealinvoiceCloudWeb.Banner do
   """
   def svg(%{id: id} = user), do: svg(id, Map.get(user, :banner_seed) || 0)
 
-  def svg(id, seed) do
+  # Integers only: the result is inlined with `raw`, and these two are the only
+  # values interpolated into it, so a string here would be markup injection.
+  def svg(id, seed) when is_integer(id) and is_integer(seed) do
     {hue, rand} = setup(id, seed)
     {sun, rand} = sun(rand, hue)
     {ridges, _rand} = ridges(rand, hue)
