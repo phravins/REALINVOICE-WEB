@@ -7,7 +7,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
   import RealinvoiceCloud.AccountsFixtures
   import RealinvoiceCloud.BillingFixtures
 
-  alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Sales
 
   setup %{conn: conn} do
     %{conn: log_in_user(conn, user_fixture())}
@@ -167,11 +167,28 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
   end
 
   describe "the invoice detail view" do
+    test "offers PDF download and a separate print preview", %{conn: conn} do
+      invoice = invoice_fixture()
+      {:ok, view, _html} = live(conn, ~p"/invoices/#{invoice}")
+
+      assert has_element?(view, "#invoice-document")
+
+      assert has_element?(
+               view,
+               "form[action='/invoices/#{invoice.id}/download'] #download-invoice-pdf"
+             )
+
+      assert has_element?(
+               view,
+               "form[action='/invoices/#{invoice.id}/print'][target='_blank'] #preview-invoice"
+             )
+    end
+
     test "shows the line items and the summary exactly as stored", %{conn: conn} do
       customer =
         customer_fixture(%{
           name: "Nandhini Traders",
-          gstin: "29AACCN5678K1Z3",
+          gstin: "29AACCN5678K1ZS",
           place_of_supply: "Karnataka"
         })
 
@@ -210,7 +227,7 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
       assert html =~ "RI-2026-0007"
       assert html =~ "Anitha R (till-1)"
       assert html =~ "Nandhini Traders"
-      assert html =~ "29AACCN5678K1Z3"
+      assert html =~ "29AACCN5678K1ZS"
       assert html =~ "Cat6 UTP Cable 305m Box"
       assert html =~ "NW-CAT6-305"
       assert html =~ "₹7,850.00"
@@ -266,12 +283,62 @@ defmodule RealinvoiceCloudWeb.InvoiceLiveTest do
   end
 
   test "the broadcast contract is what the LiveView listens for" do
-    # Guards the coupling between Billing.create_invoice/1 and the LiveViews:
+    # Guards the coupling between Sales.create_invoice/1 and the LiveViews:
     # if the message shape changes, this fails rather than the live updates
     # silently going quiet.
-    Billing.subscribe()
+    Sales.subscribe()
     invoice = invoice_fixture()
     assert_receive {:invoice_created, %{id: id}}
     assert id == invoice.id
+  end
+
+  describe "row actions" do
+    test "offers edit, download and cancel; cancel asks for a reason", %{conn: conn} do
+      invoice = invoice_fixture(%{store_node_id: Sales.cloud_desk()})
+
+      {:ok, lv, _html} = live(conn, ~p"/invoices")
+
+      assert has_element?(
+               lv,
+               ~s{#invoice-#{invoice.id} a[href="/invoices/#{invoice.id}/download"]}
+             )
+
+      lv |> element(~s{#invoice-#{invoice.id} button[phx-click="start_cancel"]}) |> render_click()
+      assert has_element?(lv, "#cancel-invoice-dialog")
+
+      lv |> form("#cancel-invoice-form", %{"reason" => "Duplicate"}) |> render_submit()
+
+      refute has_element?(lv, "#cancel-invoice-dialog")
+      assert Sales.cancelled?(Sales.get_invoice!(invoice.id))
+    end
+
+    test "the owner can cancel a desk invoice from the list", %{conn: conn} do
+      invoice = invoice_fixture(%{store_node_id: "POS-01"})
+
+      {:ok, lv, _html} = live(conn, ~p"/invoices")
+
+      lv |> element(~s{#invoice-#{invoice.id} button[phx-click="start_cancel"]}) |> render_click()
+      assert has_element?(lv, "#cancel-invoice-desk-note")
+
+      lv |> form("#cancel-invoice-form", %{"reason" => "Raised twice"}) |> render_submit()
+      assert Sales.cancelled?(Sales.get_invoice!(invoice.id))
+    end
+
+    test "cancel is disabled for an invoice with credit notes", %{conn: conn} do
+      invoice = invoice_fixture(%{store_node_id: "POS-01"})
+      credit_note_fixture(%{original_invoice_id: invoice.id})
+
+      {:ok, lv, _html} = live(conn, ~p"/invoices")
+
+      assert has_element?(lv, "#invoice-#{invoice.id} button[aria-label^='Cancel'][disabled]")
+    end
+
+    test "every row is numbered", %{conn: conn} do
+      invoice = invoice_fixture()
+
+      {:ok, lv, _html} = live(conn, ~p"/invoices")
+
+      assert has_element?(lv, "#invoice-#{invoice.id} td.sno-cell")
+    end
   end
 end

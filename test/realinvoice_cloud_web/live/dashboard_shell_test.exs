@@ -27,7 +27,9 @@ defmodule RealinvoiceCloudWeb.DashboardShellTest do
       %{conn: log_in_user(conn, user_fixture())}
     end
 
-    for {path, name} <- @sections do
+    # Settings swaps the sidebar for its own sections (SettingsTabsTest covers
+    # that), so only the app pages are expected to list every section.
+    for {path, name} <- @sections, path != "/settings" do
       test "#{name} renders with every section in the sidebar", %{conn: conn} do
         {:ok, _lv, html} = live(conn, unquote(path))
 
@@ -46,6 +48,7 @@ defmodule RealinvoiceCloudWeb.DashboardShellTest do
     end
 
     test "Nodes is hidden from a staff user's sidebar", %{conn: conn} do
+      conn = log_in_user(conn, staff_user_fixture(%{role: "billing"}))
       {:ok, _lv, html} = live(conn, ~p"/")
 
       refute html =~ ~s(href="/nodes")
@@ -103,8 +106,8 @@ defmodule RealinvoiceCloudWeb.DashboardShellTest do
 
       {:ok, _lv, html} = live(log_in_user(conn, user), ~p"/settings?tab=account")
 
-      assert user.role == "staff"
-      assert html =~ "back-office staff"
+      assert user.role == "billing"
+      assert html =~ "Billing staff"
     end
   end
 end

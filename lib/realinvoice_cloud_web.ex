@@ -17,13 +17,12 @@ defmodule RealinvoiceCloudWeb do
   those modules here.
   """
 
-  def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
+  def static_paths, do: ~w(assets fonts images robots.txt)
 
   def router do
     quote do
       use Phoenix.Router, helpers: false
 
-      # Import common connection and controller functions to use in pipelines
       import Plug.Conn
       import Phoenix.Controller
       import Phoenix.LiveView.Router
@@ -68,34 +67,26 @@ defmodule RealinvoiceCloudWeb do
     quote do
       use Phoenix.Component
 
-      # Import convenience functions from controllers
       import Phoenix.Controller,
         only: [get_csrf_token: 0, view_module: 1, view_template: 1]
 
-      # Include general helpers for rendering HTML
       unquote(html_helpers())
     end
   end
 
   defp html_helpers do
     quote do
-      # Translation
       use Gettext, backend: RealinvoiceCloudWeb.Gettext
 
-      # HTML escaping functionality
       import Phoenix.HTML
-      # SaladUI component library (button, input, card, table, sidebar, ...)
       use SaladUI
-      # App-level components: flash, JS transitions, error translation
       import RealinvoiceCloudWeb.CoreComponents
-      # Money, quantity and date formatting
       import RealinvoiceCloudWeb.Format
+      import RealinvoiceCloudWeb.Authorization
 
-      # Common modules used in templates
       alias Phoenix.LiveView.JS
       alias RealinvoiceCloudWeb.Layouts
 
-      # Routes generation with the ~p sigil
       unquote(verified_routes())
     end
   end

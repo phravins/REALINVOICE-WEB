@@ -16,7 +16,8 @@
 # ADMIN_PASSWORD is required, and no sample data is created (RESEED is refused).
 
 alias RealinvoiceCloud.Accounts
-alias RealinvoiceCloud.Billing
+alias RealinvoiceCloud.Catalogue
+alias RealinvoiceCloud.Sales
 
 ## Staff account ############################################################
 
@@ -73,7 +74,7 @@ defmodule SampleBilling do
 
   The GST arithmetic here belongs to the *desk*, not the cloud — it exists so
   the seeded figures are internally consistent and can be checked against what
-  the invoice pages display. `RealinvoiceCloud.Billing` never recomputes it.
+  the invoice pages display. `RealinvoiceCloud.Sales` never recomputes it.
   """
 
   # Both desks trade from Tamil Nadu, so a Tamil Nadu customer is an
@@ -104,27 +105,27 @@ defmodule SampleBilling do
     [
       %{
         name: "Vaanavil Systems Pvt Ltd",
-        gstin: "33AABCV1234M1Z7",
+        gstin: "33AABCV1234M1ZG",
         place_of_supply: "Tamil Nadu",
         mobile: "+91 98400 11223",
         store_node_id: "POS-01"
       },
       %{
         name: "Nandhini Traders",
-        gstin: "29AACCN5678K1Z3",
+        gstin: "29AACCN5678K1ZS",
         place_of_supply: "Karnataka",
         mobile: "+91 98861 44556",
         store_node_id: "POS-01"
       },
       %{
         name: "Kaveri Infotech LLP",
-        gstin: "33AAGCK9012P1Z9",
+        gstin: "33AAGCK9012P1Z8",
         place_of_supply: "Tamil Nadu",
         mobile: "+91 90031 77889",
         store_node_id: "POS-02"
       }
     ]
-    |> Enum.map(&Billing.create_customer!/1)
+    |> Enum.map(&Sales.create_customer!/1)
   end
 
   defp insert_items do
@@ -178,7 +179,7 @@ defmodule SampleBilling do
         store_node_id: "POS-02"
       }
     ]
-    |> Enum.map(&Billing.create_item!/1)
+    |> Enum.map(&Catalogue.create_item!/1)
   end
 
   defp insert_invoices(customers, items) do
@@ -240,7 +241,7 @@ defmodule SampleBilling do
     {cgst, sgst, igst} = split_tax(tax_total, customer)
 
     {:ok, invoice} =
-      Billing.create_invoice(%{
+      Sales.create_invoice(%{
         invoice_no: "RI-2026-" <> String.pad_leading(to_string(seq), 4, "0"),
         date: date,
         customer_id: customer && customer.id,
@@ -339,7 +340,7 @@ defmodule SampleBilling do
       end
 
     {:ok, note} =
-      Billing.create_credit_note(%{
+      Sales.create_credit_note(%{
         credit_note_no: "CN-2026-" <> String.pad_leading(to_string(seq), 4, "0"),
         date: date,
         original_invoice_id: invoice.id,
@@ -417,10 +418,10 @@ cond do
     IO.puts("Skipping sample billing data in production.")
 
   reseed? ->
-    Billing.delete_all_billing_data!()
+    Sales.delete_all_billing_data!()
     IO.puts("Rebuilt sample billing data: " <> summary.(SampleBilling.run()))
 
-  Billing.any_invoices?() ->
+  Sales.any_invoices?() ->
     IO.puts("Sample billing data already present, leaving it untouched (RESEED=1 to rebuild)")
 
   true ->

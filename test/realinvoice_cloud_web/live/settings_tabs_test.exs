@@ -17,18 +17,33 @@ defmodule RealinvoiceCloudWeb.SettingsTabsTest do
     assert has_element?(lv, ~s{#settings-profile a[href="/profile/edit"]})
   end
 
-  test "each tab can be opened directly and by clicking", %{conn: conn} do
+  test "the sidebar swaps to the settings sections with a way back", %{conn: conn} do
     {:ok, lv, _html} = live(conn, ~p"/settings")
 
+    assert has_element?(lv, "#main-sidebar #settings-tabs #settings-tab-profile")
+    assert has_element?(lv, ~s{#main-sidebar #settings-back[href="/"]})
+    refute has_element?(lv, "#main-sidebar #app-nav")
+
+    {:ok, company, _html} = live(conn, ~p"/settings/company")
+    assert has_element?(company, ~s{#settings-tab-company[aria-current="page"]})
+  end
+
+  test "each tab can be opened directly and by clicking", %{conn: conn} do
     for {tab, section} <- [
           {"account", "#settings-account"},
           {"appearance", "#settings-appearance"},
           {"desks", "#settings-desks"},
           {"about", "#settings-about"}
         ] do
-      lv |> element("#settings-tab-#{tab}") |> render_click()
-      assert_patch(lv, "/settings?tab=#{tab}")
-      assert has_element?(lv, section)
+      {:ok, lv, _html} = live(conn, ~p"/settings")
+
+      {:ok, tab_view, _html} =
+        lv
+        |> element("#settings-tab-#{tab}")
+        |> render_click()
+        |> follow_redirect(conn, "/settings?tab=#{tab}")
+
+      assert has_element?(tab_view, section)
     end
   end
 

@@ -48,8 +48,14 @@ defmodule RealinvoiceCloud.AccountsFixtures do
     user
   end
 
+  @doc """
+  A confirmed user. Owner unless `:role` says otherwise, so a page test reaches
+  every screen; role tests pass the role they check.
+  """
   def user_fixture(attrs \\ %{}) do
+    {role, attrs} = attrs |> Map.new() |> Map.pop(:role, "owner")
     user = unconfirmed_user_fixture(attrs)
+    user = user |> User.role_changeset(%{role: role}) |> Repo.update!()
 
     token =
       extract_user_token(fn url ->
@@ -65,6 +71,18 @@ defmodule RealinvoiceCloud.AccountsFixtures do
   def user_scope_fixture do
     user = user_fixture()
     user_scope_fixture(user)
+  end
+
+  @doc "A scope for a fresh user with this role (default owner)."
+  def scope_fixture(role \\ "owner"), do: Scope.for_user(user_fixture(%{role: role}))
+
+  @doc "A scope for a fresh owner — what most context tests act as."
+  def owner_scope, do: scope_fixture("owner")
+
+  @doc "An owner scope for the user with this email, created on first use."
+  def scope_for_email(email) do
+    user = Accounts.get_user_by_email(email) || user_fixture(%{email: email})
+    Scope.for_user(user)
   end
 
   def user_scope_fixture(user) do

@@ -1,20 +1,21 @@
 defmodule RealinvoiceCloud.BillingFixtures do
   @moduledoc """
-  Test helpers for creating billing records via `RealinvoiceCloud.Billing`.
+  Test helpers for creating billing records via `RealinvoiceCloud.Sales`.
   """
 
-  alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Sales
+  alias RealinvoiceCloud.Catalogue
 
   def customer_fixture(attrs \\ %{}) do
     attrs
     |> Enum.into(%{
       name: "Vaanavil Systems Pvt Ltd",
-      gstin: "33AABCV1234M1Z7",
+      gstin: "33AABCV1234M1ZG",
       place_of_supply: "Tamil Nadu",
       mobile: "+91 98400 11223",
       store_node_id: "POS-01"
     })
-    |> Billing.create_customer!()
+    |> Sales.create_customer!()
   end
 
   def item_fixture(attrs \\ %{}) do
@@ -27,7 +28,7 @@ defmodule RealinvoiceCloud.BillingFixtures do
       uom: "Nos",
       store_node_id: "POS-01"
     })
-    |> Billing.create_item!()
+    |> Catalogue.create_item!()
   end
 
   @doc """
@@ -88,7 +89,7 @@ defmodule RealinvoiceCloud.BillingFixtures do
       lines: lines
     }
 
-    {:ok, invoice} = Billing.create_invoice(Map.merge(defaults, attrs))
+    {:ok, invoice} = Sales.create_invoice(Map.merge(defaults, attrs))
     invoice
   end
 
@@ -103,7 +104,7 @@ defmodule RealinvoiceCloud.BillingFixtures do
     invoice =
       case Map.get(attrs, :original_invoice_id) do
         nil -> invoice_fixture(%{store_node_id: Map.get(attrs, :store_node_id, "POS-01")})
-        id -> Billing.get_invoice!(id)
+        id -> Sales.get_invoice!(id)
       end
 
     node = Map.get(attrs, :store_node_id, invoice.store_node_id)
@@ -143,7 +144,55 @@ defmodule RealinvoiceCloud.BillingFixtures do
       lines: lines
     }
 
-    {:ok, credit_note} = Billing.create_credit_note(Map.merge(defaults, attrs))
+    {:ok, credit_note} = Sales.create_credit_note(Map.merge(defaults, attrs))
     credit_note
+  end
+
+  @doc "A vendor in Tamil Nadu (the home state) unless `:state` says otherwise."
+  def vendor_fixture(attrs \\ %{}) do
+    {:ok, vendor} =
+      RealinvoiceCloud.Purchases.create_vendor(
+        RealinvoiceCloud.AccountsFixtures.owner_scope(),
+        Enum.into(attrs, %{
+          name: "Vendor #{System.unique_integer([:positive])}",
+          state: "Tamil Nadu"
+        })
+      )
+
+    vendor
+  end
+
+  @doc "The starter \"Goods for resale\" category: 18%, input credit claimable."
+  def category_fixture do
+    Enum.find(RealinvoiceCloud.Purchases.list_categories(), &(&1.name == "Goods for resale"))
+  end
+
+  @doc "A purchase bill of one line, 1,000 + 18% GST, recorded today."
+  def bill_fixture(attrs \\ %{}) do
+    attrs = Map.new(attrs)
+    vendor = Map.get_lazy(attrs, :vendor, fn -> vendor_fixture() end)
+
+    {:ok, bill} =
+      RealinvoiceCloud.Purchases.create_bill(
+        RealinvoiceCloud.AccountsFixtures.owner_scope(),
+        attrs
+        |> Map.delete(:vendor)
+        |> Enum.into(%{
+          vendor_id: vendor.id,
+          bill_no: "VB-#{System.unique_integer([:positive])}",
+          bill_date: Date.utc_today(),
+          lines: [
+            %{
+              category_id: category_fixture().id,
+              description: "Stock",
+              qty: "1",
+              rate: "1000",
+              tax_rate: "18"
+            }
+          ]
+        })
+      )
+
+    bill
   end
 end

@@ -17,6 +17,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Confirmation do
         <h1 class="text-xl font-semibold tracking-tight">
           {if @user.confirmed_at, do: "Welcome back", else: "Confirm your account"}
         </h1>
+
         <p class="mt-1.5 text-sm text-muted-foreground">{@user.email}</p>
       </div>
 
@@ -39,6 +40,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Confirmation do
         >
           Confirm and stay signed in
         </.button>
+
         <.button variant="ghost" phx-disable-with="Confirming…" class="w-full">
           Confirm and sign in just this once
         </.button>
@@ -66,6 +68,7 @@ defmodule RealinvoiceCloudWeb.UserLive.Confirmation do
           >
             Keep me signed in on this device
           </.button>
+
           <.button variant="ghost" phx-disable-with="Signing in…" class="w-full">
             Sign me in just this once
           </.button>

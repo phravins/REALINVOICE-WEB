@@ -96,7 +96,7 @@ defmodule RealinvoiceCloudWeb.SyncLiveUpdateTest do
 
     html = render(lv)
     refute html =~ "No data yet"
-    assert html =~ "Revenue today"
+    assert html =~ "Net revenue"
     assert html =~ "₹2,360.00"
     assert html =~ "POS-07"
   end
@@ -121,8 +121,7 @@ defmodule RealinvoiceCloudWeb.SyncLiveUpdateTest do
     html = render(lv)
     assert html =~ "1 invoice"
 
-    occurrences = html |> String.split("RI-SYNCED-0001") |> length() |> Kernel.-(1)
-    assert occurrences == 1
+    assert has_element?(lv, "#invoices > tr:only-child")
   end
 
   test "a rejected invoice changes nothing on screen", %{conn: conn, token: token} do

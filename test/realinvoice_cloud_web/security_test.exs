@@ -124,23 +124,25 @@ defmodule RealinvoiceCloudWeb.SecurityTest do
   end
 
   describe "the content security policy" do
-    test "is set on every page, with a nonce for the one inline script", %{conn: conn} do
+    test "is set on every page and admits no inline script", %{conn: conn} do
       conn = get(conn, ~p"/users/log-in")
       html = html_response(conn, 200)
 
       assert [csp] = get_resp_header(conn, "content-security-policy")
       assert csp =~ "default-src 'self'"
+      assert csp =~ "script-src 'self';"
+      refute csp =~ ~r/script-src[^;]*unsafe/
       assert csp =~ "object-src 'none'"
       assert csp =~ "frame-ancestors 'none'"
-      assert [_, nonce] = Regex.run(~r/script-src 'self' 'nonce-([^']+)'/, csp)
 
-      # The inline theme script carries it; no other inline script exists.
-      assert html =~ ~s|<script nonce="#{nonce}">|
-    end
+      # Every script on the page is a file from this origin, so the policy
+      # costs nothing: an inline one would be refused by the browser.
+      scripts = html |> LazyHTML.from_document() |> LazyHTML.query("script")
+      assert Enum.count(scripts) > 0
 
-    test "uses a fresh nonce on every response", %{conn: conn} do
-      csp = fn -> conn |> get(~p"/users/log-in") |> get_resp_header("content-security-policy") end
-      refute csp.() == csp.()
+      for script <- scripts do
+        assert [_src] = LazyHTML.attribute(script, "src")
+      end
     end
   end
 

@@ -301,7 +301,7 @@ defmodule RealinvoiceCloudWeb.CreditNoteLiveTest do
     test "an open invoice detail page picks up the new note", %{conn: conn} do
       {node, token} = node_with_token(%{name: "POS-07"})
       sync_post(token, batch_with_credit_note())
-      invoice = RealinvoiceCloud.Billing.get_by_client_id(:invoice, node.id, "inv-1")
+      invoice = RealinvoiceCloud.Sales.get_by_client_id(:invoice, node.id, "inv-1")
 
       {:ok, lv, html} = live(conn, ~p"/invoices/#{invoice}")
       refute html =~ "Net after credits"
@@ -317,7 +317,7 @@ defmodule RealinvoiceCloudWeb.CreditNoteLiveTest do
     test "a credit note for a different invoice leaves this page alone", %{conn: conn} do
       {node, token} = node_with_token(%{name: "POS-07"})
       sync_post(token, batch_with_credit_note())
-      invoice = RealinvoiceCloud.Billing.get_by_client_id(:invoice, node.id, "inv-1")
+      invoice = RealinvoiceCloud.Sales.get_by_client_id(:invoice, node.id, "inv-1")
 
       other = invoice_fixture(%{invoice_no: "RI-OTHER"})
 

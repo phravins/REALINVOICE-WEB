@@ -8,7 +8,8 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
   import RealinvoiceCloud.AccountsFixtures
   import RealinvoiceCloud.BillingFixtures
 
-  alias RealinvoiceCloud.Billing
+  alias RealinvoiceCloud.Sales
+  alias RealinvoiceCloud.Catalogue
 
   setup %{conn: conn} do
     user = user_fixture()
@@ -24,6 +25,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
           "item_code" => "SW-24P",
           "description" => "24-port PoE Switch",
           "uom" => "Nos",
+          "hsn_sac" => "85176290",
           "rate" => "18000.00",
           "tax_rate" => "18"
         }
@@ -32,7 +34,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
       assert {:error, {:live_redirect, %{to: "/items"}}} =
                lv |> form("#item-form", params) |> render_submit()
 
-      assert [item] = Billing.list_items()
+      assert [item] = Catalogue.list_items()
       assert item.item_code == "SW-24P"
       assert item.store_node_id == "CLOUD"
     end
@@ -82,7 +84,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
         |> render_submit()
 
       assert html =~ "can&#39;t be blank"
-      assert Billing.list_items() == []
+      assert Catalogue.list_items() == []
     end
 
     test "is reachable from the items list", %{conn: conn} do
@@ -101,7 +103,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
       html =
         lv
         |> form("#customer-form", %{
-          "customer" => %{"name" => "Nandhini", "gstin" => "29AACCN5678K1Z3"}
+          "customer" => %{"name" => "Nandhini", "gstin" => "29AACCN5678K1ZS"}
         })
         |> render_change()
 
@@ -124,7 +126,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
       html =
         lv
         |> form("#customer-form", %{
-          "customer" => %{"place_of_supply" => "Kerala", "gstin" => "33AABCV1234M1Z7"}
+          "customer" => %{"place_of_supply" => "Kerala", "gstin" => "33AABCV1234M1ZG"}
         })
         |> render_change()
 
@@ -151,7 +153,7 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
       })
       |> render_submit()
 
-      assert [customer] = Billing.list_customers()
+      assert [customer] = Sales.list_customers()
       assert customer.created_by == user.email
       assert customer.place_of_supply == "Tamil Nadu"
     end
@@ -242,8 +244,8 @@ defmodule RealinvoiceCloudWeb.FormsLiveTest do
       assert {:error, {:live_redirect, %{to: path}}} =
                lv |> form("#invoice-form") |> render_submit()
 
-      [listed] = Billing.list_invoices()
-      invoice = Billing.get_invoice!(listed.id)
+      [listed] = Sales.list_invoices()
+      invoice = Sales.get_invoice!(listed.id)
 
       assert Decimal.equal?(invoice.grand_total, Decimal.new("2124.00"))
       assert invoice.due_date == Date.add(Date.utc_today(), 30)

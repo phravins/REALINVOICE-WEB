@@ -5,7 +5,7 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
   import RealinvoiceCloud.AccountsFixtures
   import RealinvoiceCloud.NodesFixtures
 
-  alias RealinvoiceCloud.Nodes
+  alias RealinvoiceCloud.Connectivity.Nodes
 
   defp owner(%{conn: conn}) do
     %{conn: log_in_user(conn, staff_user_fixture(%{role: "owner"}))}
@@ -20,10 +20,10 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
     end
 
     test "a staff user is turned away", %{conn: conn} do
-      conn = log_in_user(conn, staff_user_fixture(%{role: "staff"}))
+      conn = log_in_user(conn, staff_user_fixture(%{role: "billing"}))
 
-      assert {:error, {:redirect, %{to: "/settings", flash: flash}}} = live(conn, ~p"/nodes")
-      assert flash["error"] =~ "Only an owner"
+      assert {:error, {:redirect, %{to: "/", flash: flash}}} = live(conn, ~p"/nodes")
+      assert flash["error"] =~ "does not have access"
     end
 
     test "a signed-out visitor is sent to the login page", %{conn: conn} do
@@ -44,7 +44,7 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
         |> form("#node-registration", %{"node" => %{"name" => "POS-03"}})
         |> render_submit()
 
-      assert html =~ "POS-03 is registered"
+      assert html =~ "Credentials for POS-03"
       assert html =~ "cannot be shown again"
 
       token = extract_token(html)
@@ -72,7 +72,7 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
 
       token = extract_token(html)
 
-      assert %{name: "POS-03"} = Nodes.fetch_active_node_by_token(token)
+      assert {:ok, %{name: "POS-03"}, :current} = Nodes.authenticate(token)
     end
 
     test "reports a duplicate name instead of issuing a token", %{conn: conn} do
@@ -134,7 +134,7 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
       html = lv |> element(~s{button[phx-value-id="#{node.id}"]}, "Revoke") |> render_click()
 
       assert html =~ "revoked"
-      refute Nodes.fetch_active_node_by_token(token)
+      assert :error = Nodes.authenticate(token)
     end
 
     test "reinstating puts the same token back to work", %{conn: conn} do
@@ -143,7 +143,7 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
       {:ok, lv, _html} = live(conn, ~p"/nodes")
       lv |> element(~s{button[phx-value-id="#{node.id}"]}, "Reinstate") |> render_click()
 
-      assert Nodes.fetch_active_node_by_token(token)
+      assert {:ok, _, _} = Nodes.authenticate(token)
     end
   end
 
@@ -160,7 +160,7 @@ defmodule RealinvoiceCloudWeb.NodeLiveTest do
     end
 
     test "tells a staff user it is not theirs to do", %{conn: conn} do
-      conn = log_in_user(conn, staff_user_fixture(%{role: "staff"}))
+      conn = log_in_user(conn, staff_user_fixture(%{role: "billing"}))
 
       {:ok, _lv, html} = live(conn, ~p"/settings?tab=desks")
 

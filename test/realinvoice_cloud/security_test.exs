@@ -13,10 +13,11 @@ defmodule RealinvoiceCloud.SecurityTest do
 
   alias RealinvoiceCloud.Accounts
   alias RealinvoiceCloud.Accounts.UserToken
-  alias RealinvoiceCloud.Billing
-  alias RealinvoiceCloud.Billing.CreditNoteLine
-  alias RealinvoiceCloud.Billing.InvoiceLine
-  alias RealinvoiceCloud.Sync
+  alias RealinvoiceCloud.Catalogue
+  alias RealinvoiceCloud.Connectivity.Ingest
+  alias RealinvoiceCloud.Sales
+  alias RealinvoiceCloud.Sales.CreditNoteLine
+  alias RealinvoiceCloud.Sales.InvoiceLine
   alias RealinvoiceCloudWeb.Banner
 
   defp invoice_row(client_id, invoice_no, line) do
@@ -59,7 +60,7 @@ defmodule RealinvoiceCloud.SecurityTest do
 
       # The attacker squats the victim's (node_id, client_id) slot for "l-1"...
       {:ok, _} =
-        Sync.ingest_batch(attacker, [
+        Ingest.ingest_batch(attacker, [
           item_row("i-1", "X-1"),
           invoice_row(
             "v-1",
@@ -73,7 +74,7 @@ defmodule RealinvoiceCloud.SecurityTest do
 
       # ...so the victim's own invoice using that client id must still land.
       {:ok, results} =
-        Sync.ingest_batch(victim, [
+        Ingest.ingest_batch(victim, [
           item_row("i-1", "G-1"),
           invoice_row(
             "v-1",
@@ -90,7 +91,7 @@ defmodule RealinvoiceCloud.SecurityTest do
       office_item = item_fixture(%{store_node_id: "CLOUD", item_code: "OFFICE-1"})
 
       {:ok, [result]} =
-        Sync.ingest_batch(node, [
+        Ingest.ingest_batch(node, [
           invoice_row("v-1", "RI-2026-0001", line(%{"item_id" => office_item.id}))
         ])
 
@@ -103,7 +104,7 @@ defmodule RealinvoiceCloud.SecurityTest do
       victim = node_fixture(%{name: "POS-GOOD"})
 
       {:ok, _} =
-        Sync.ingest_batch(attacker, [
+        Ingest.ingest_batch(attacker, [
           item_row("i-1", "X-1"),
           invoice_row("v-1", "RI-2026-0001", line(%{"item_client_id" => "i-1"})),
           %{
@@ -132,12 +133,12 @@ defmodule RealinvoiceCloud.SecurityTest do
 
   describe "back-office writes cannot set a record's sync identity" do
     setup do
-      %{desk: node_fixture(%{name: "POS-01"})}
+      %{desk: node_fixture(%{name: "POS-01"}), scope: owner_scope()}
     end
 
-    test "a new customer ignores node_id and client_id", %{desk: desk} do
+    test "a new customer ignores node_id and client_id", %{desk: desk, scope: scope} do
       {:ok, customer} =
-        Billing.create_customer(%{
+        Sales.create_customer(scope, %{
           "name" => "Hijack Traders",
           "node_id" => desk.id,
           "client_id" => "c-1"
@@ -145,14 +146,14 @@ defmodule RealinvoiceCloud.SecurityTest do
 
       assert is_nil(customer.node_id)
       assert is_nil(customer.client_id)
-      assert is_nil(Billing.get_by_client_id(:customer, desk.id, "c-1"))
+      assert is_nil(Sales.get_by_client_id(:customer, desk.id, "c-1"))
     end
 
-    test "editing a desk's customer cannot detach it from the desk", %{desk: desk} do
+    test "editing a desk's customer cannot detach it from the desk", %{desk: desk, scope: scope} do
       customer = customer_fixture(%{store_node_id: "POS-01", node_id: desk.id, client_id: "c-1"})
 
       {:ok, updated} =
-        Billing.update_customer(customer, %{
+        Sales.update_customer(scope, customer, %{
           "name" => "Renamed",
           "node_id" => nil,
           "client_id" => "c-other"
@@ -162,10 +163,11 @@ defmodule RealinvoiceCloud.SecurityTest do
       assert updated.client_id == "c-1"
     end
 
-    test "a new item ignores node_id and client_id", %{desk: desk} do
+    test "a new item ignores node_id and client_id", %{desk: desk, scope: scope} do
       {:ok, item} =
-        Billing.create_item(%{
+        Catalogue.create_item(scope, %{
           "item_code" => "HIJACK",
+          "hsn_sac" => "8471",
           "rate" => "1",
           "tax_rate" => "18",
           "node_id" => desk.id,
@@ -176,10 +178,11 @@ defmodule RealinvoiceCloud.SecurityTest do
       assert is_nil(item.client_id)
     end
 
-    test "editing a desk's item cannot detach it from the desk", %{desk: desk} do
+    test "editing a desk's item cannot detach it from the desk", %{desk: desk, scope: scope} do
       item = item_fixture(%{store_node_id: "POS-01", node_id: desk.id, client_id: "i-1"})
 
-      {:ok, updated} = Billing.update_item(item, %{"node_id" => nil, "client_id" => "i-2"})
+      {:ok, updated} =
+        Catalogue.update_item(scope, item, %{"node_id" => nil, "client_id" => "i-2"})
 
       assert updated.node_id == desk.id
       assert updated.client_id == "i-1"
@@ -192,7 +195,7 @@ defmodule RealinvoiceCloud.SecurityTest do
       desk = node_fixture()
 
       {:ok, _} =
-        Sync.ingest_batch(desk, [
+        Ingest.ingest_batch(desk, [
           item_row("i-1", "X-1"),
           %{
             "client_id" => "c-1",
@@ -203,18 +206,18 @@ defmodule RealinvoiceCloud.SecurityTest do
           |> put_in(["data", "created_by"], user.email)
         ])
 
-      stats = Billing.profile_stats(user.email)
+      stats = Sales.profile_stats(user.email)
       assert stats.invoice_count == 0
       assert stats.customer_count == 0
-      assert Billing.recent_activity(user.email) == []
+      assert Sales.recent_activity(user.email) == []
     end
 
     test "what they raised here still counts" do
       user = user_fixture()
-      {:ok, _} = Billing.create_customer(%{"name" => "Mine"}, user.email)
+      {:ok, _} = Sales.create_customer(user_scope_fixture(user), %{"name" => "Mine"})
 
-      assert Billing.profile_stats(user.email).customer_count == 1
-      assert [{:customer, _}] = Billing.recent_activity(user.email)
+      assert Sales.profile_stats(user.email).customer_count == 1
+      assert [{:customer, _}] = Sales.recent_activity(user.email)
     end
   end
 

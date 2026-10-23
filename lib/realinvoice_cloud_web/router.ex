@@ -14,30 +14,21 @@ defmodule RealinvoiceCloudWeb.Router do
     plug :fetch_current_scope_for_user
   end
 
-  pipeline :api do
-    plug :accepts, ["json"]
-  end
-
-  # The sync ingest API, authenticated per billing desk by its API token — see
-  # RealinvoiceCloudWeb.Plugs.RequireSyncToken. No session, so no CSRF token.
+  # Desk sync. Authenticated per desk (token, then signature), rate limited,
+  # HTTPS only in production — see RealinvoiceCloudWeb.Plugs.RequireSyncAuth.
   pipeline :sync_api do
     plug :accepts, ["json"]
-    plug RealinvoiceCloudWeb.Plugs.RequireSyncToken
+    plug RealinvoiceCloudWeb.Plugs.RequireSyncAuth
   end
 
-  scope "/api", RealinvoiceCloudWeb do
+  scope "/api/sync", RealinvoiceCloudWeb.Api do
     pipe_through :sync_api
 
-    post "/sync/ingest", SyncIngestController, :create
+    post "/ingest", SyncIngestController, :create
+    get "/pull", SyncPullController, :index
   end
 
-  # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:realinvoice_cloud, :dev_routes) do
-    # If you want to use the LiveDashboard in production, you should put
-    # it behind authentication and allow only admins to access it.
-    # If your application does not have an admins-only section yet,
-    # you can use Plug.BasicAuth to set up some basic authentication
-    # as long as you are also using SSL (which you should anyway).
     import Phoenix.LiveDashboard.Router
 
     scope "/dev" do
@@ -48,41 +39,18 @@ defmodule RealinvoiceCloudWeb.Router do
     end
   end
 
-  ## Authentication routes
-
+  # Downloads: each controller also checks the role's permission.
   scope "/", RealinvoiceCloudWeb do
     pipe_through [:browser, :require_authenticated_user]
 
-    live_session :require_authenticated_user,
-      on_mount: [{RealinvoiceCloudWeb.UserAuth, :require_authenticated}] do
-      live "/", DashboardLive, :dashboard
-
-      live "/invoices", InvoiceLive.Index, :index
-      # Before "/invoices/:id", or "new" would be read as an invoice id.
-      live "/invoices/new", InvoiceLive.New, :new
-      live "/invoices/:id", InvoiceLive.Show, :show
-
-      live "/customers", CustomerLive.Index, :index
-      live "/customers/new", CustomerLive.Form, :new
-      live "/customers/:id", CustomerLive.Show, :show
-      live "/customers/:id/edit", CustomerLive.Form, :edit
-
-      live "/items", ItemLive.Index, :index
-      live "/items/new", ItemLive.Form, :new
-      live "/items/:id/edit", ItemLive.Form, :edit
-
-      # The signed-in person's own page: it shows what they have done, so it
-      # needs a session like every other screen here.
-      live "/profile", ProfileLive, :show
-      live "/profile/edit", ProfileLive, :edit
-
-      live "/nodes", NodeLive.Index, :index
-
-      live "/settings", SettingsLive, :settings
-
-      live "/users/settings", UserLive.Settings, :edit
-      live "/users/settings/confirm-email/:token", UserLive.Settings, :confirm_email
-    end
+    get "/invoices/:id/print", Documents.InvoiceExportController, :print
+    get "/invoices/:id/download", Documents.InvoiceExportController, :download
+    get "/attachments/:id", Documents.AttachmentController, :show
+    get "/receipts/:id/print", Documents.ReceiptVoucherController, :print
+    get "/gst/gstr1.csv", Exports.Gstr1ExportController, :gstr1
+    get "/exports/backup.zip", Exports.RegisterExportController, :backup
+    get "/exports/all.zip", Exports.RegisterExportController, :all
+    get "/exports/:register", Exports.RegisterExportController, :register
 
     post "/users/update-password", UserSessionController, :update_password
 
@@ -92,14 +60,73 @@ defmodule RealinvoiceCloudWeb.Router do
     forward "/uploads", Plugs.ServeUploads
   end
 
+  # Every screen. Each LiveView also requires the permission it needs.
+  scope "/", RealinvoiceCloudWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    live_session :require_authenticated_user,
+      on_mount: [{RealinvoiceCloudWeb.UserAuth, :require_authenticated}] do
+      live "/", DashboardLive, :dashboard
+
+      live "/invoices", Sales.InvoiceLive.Index, :index
+      live "/invoices/new", Sales.InvoiceLive.New, :new
+      live "/invoices/:id/edit", Sales.InvoiceLive.New, :edit
+      live "/invoices/:id", Sales.InvoiceLive.Show, :show
+      live "/receipts", Sales.ReceiptLive.Index, :index
+      live "/receipts/new", Sales.ReceiptLive.New, :new
+      live "/customers", Sales.CustomerLive.Index, :index
+      live "/customers/new", Sales.CustomerLive.Form, :new
+      live "/customers/:id", Sales.CustomerLive.Show, :show
+      live "/customers/:id/edit", Sales.CustomerLive.Form, :edit
+
+      live "/bills", Purchases.BillLive.Index, :index
+      live "/bills/new", Purchases.BillLive.Form, :new
+      live "/bills/:id/edit", Purchases.BillLive.Form, :edit
+      live "/bills/:id", Purchases.BillLive.Show, :show
+      live "/payments", Purchases.PaymentLive.Index, :index
+      live "/payments/new", Purchases.PaymentLive.New, :new
+      live "/vendors", Purchases.VendorLive.Index, :index
+      live "/vendors/new", Purchases.VendorLive.Form, :new
+      live "/vendors/:id/edit", Purchases.VendorLive.Form, :edit
+      live "/categories", Purchases.CategoryLive, :index
+
+      live "/items", Catalogue.ItemLive.Index, :index
+      live "/items/new", Catalogue.ItemLive.Form, :new
+      live "/items/:id/edit", Catalogue.ItemLive.Form, :edit
+
+      live "/reports", Reports.ReportsLive, :index
+      live "/gst", Gst.GstLive, :index
+      live "/gst/gstr1", Gst.Gstr1Live, :index
+
+      live "/nodes", Connectivity.NodeLive.Index, :index
+
+      live "/profile", ProfileLive, :show
+      live "/profile/edit", ProfileLive, :edit
+
+      live "/settings", SettingsLive, :settings
+      live "/settings/company", Settings.CompanyLive, :edit
+      live "/settings/numbering", Settings.NumberingLive, :edit
+      live "/settings/periods", Settings.PeriodsLive, :edit
+      live "/settings/users", Settings.UsersLive, :index
+      live "/settings/audit", Settings.AuditLive, :index
+      live "/settings/backup", Settings.BackupLive, :index
+
+      live "/users/settings", UserLive.Settings, :edit
+      live "/users/settings/confirm-email/:token", UserLive.Settings, :confirm_email
+    end
+  end
+
+  # Signing in. There is no self-service registration: the owner adds people
+  # under Settings → Users & roles.
   scope "/", RealinvoiceCloudWeb do
     pipe_through [:browser]
 
     live_session :current_user,
       on_mount: [{RealinvoiceCloudWeb.UserAuth, :mount_current_scope}] do
-      # No "/users/register" route: this is an internal admin tool, so accounts
-      # are provisioned with priv/repo/seeds.exs rather than self-service.
       live "/users/log-in", UserLive.Login, :new
+      live "/users/forgot-password", UserLive.ForgotPassword, :new
+      live "/terms", LegalLive, :terms
+      live "/privacy", LegalLive, :privacy
       live "/users/log-in/:token", UserLive.Confirmation, :new
     end
 

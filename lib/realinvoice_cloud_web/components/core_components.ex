@@ -17,6 +17,71 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   alias Phoenix.LiveView.JS
   alias RealinvoiceCloud.Accounts
   alias RealinvoiceCloudWeb.Banner
+  import SaladUI.Icon, only: [icon: 1]
+
+  attr :edit_path, :string, required: true
+  attr :record_id, :integer, required: true
+  attr :label, :string, required: true
+  attr :confirmation, :string, default: nil
+  attr :editable, :boolean, default: true
+  attr :deletable, :boolean, default: true
+  attr :download_path, :string, default: nil, doc: "a controller download; shown when set"
+  attr :delete_event, :string, default: "delete"
+  attr :delete_verb, :string, default: "Delete"
+
+  attr :delete_disabled_reason, :string,
+    default: nil,
+    doc: "when set, the delete button is shown disabled with this as its tooltip"
+
+  def row_actions(assigns) do
+    ~H"""
+    <div class="flex items-center justify-end gap-1">
+      <.link
+        :if={@editable}
+        navigate={@edit_path}
+        aria-label={"Edit #{@label}"}
+        title={"Edit #{@label}"}
+        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <.icon name="hero-pencil-square" class="size-4" />
+      </.link>
+
+      <a
+        :if={@download_path}
+        href={@download_path}
+        aria-label={"Download #{@label}"}
+        title={"Download #{@label} as PDF"}
+        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <.icon name="hero-arrow-down-tray" class="size-4" />
+      </a>
+
+      <%!-- The tooltip sits on a wrapper: a disabled button takes no pointer
+      events, so its own title would never show. --%>
+      <span
+        :if={@deletable}
+        class={["inline-flex", @delete_disabled_reason && "cursor-not-allowed"]}
+        title={@delete_disabled_reason || "#{@delete_verb} #{@label}"}
+      >
+        <SaladUI.Button.button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={!is_nil(@delete_disabled_reason)}
+          class="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-35"
+          phx-click={is_nil(@delete_disabled_reason) && @delete_event}
+          phx-value-id={@record_id}
+          data-confirm={@confirmation}
+          data-confirm-tone="danger"
+          data-confirm-ok={@delete_verb}
+          aria-label={"#{@delete_verb} #{@label}"}
+        >
+          <.icon name="hero-trash" class="size-4" />
+        </SaladUI.Button.button>
+      </span>
+    </div>
+    """
+  end
 
   @doc """
   Renders flash notices.
@@ -37,6 +102,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   attr :flash, :map, default: %{}, doc: "the map of flash messages to display"
   attr :title, :string, default: nil
   attr :kind, :atom, values: [:info, :error], doc: "used for styling and flash lookup"
+  attr :placement, :string, values: ~w(bottom top), default: "bottom"
   attr :rest, :global, doc: "the arbitrary HTML attributes to add to the flash container"
 
   slot :inner_block, doc: "the optional inner block that renders the flash message"
@@ -51,7 +117,8 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       role="alert"
       class={[
-        "fixed bottom-4 right-4 z-50 w-80 sm:w-96 cursor-pointer",
+        "fixed right-4 z-50 w-80 sm:w-96 cursor-pointer",
+        if(@placement == "top", do: "top-16", else: "bottom-4"),
         "rounded-md border bg-popover px-4 py-3 text-sm shadow-lg",
         @kind == :info && "text-popover-foreground",
         @kind == :error && "border-destructive/40 text-destructive"
@@ -60,11 +127,248 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
     >
       <p :if={@title} class="flex items-center gap-1.5 font-semibold">
         <span :if={@kind == :info} class="hero-information-circle-mini size-4" />
-        <span :if={@kind == :error} class="hero-exclamation-circle-mini size-4" />
-        {@title}
+        <span :if={@kind == :error} class="hero-exclamation-circle-mini size-4" /> {@title}
       </p>
+
       <p class={["text-muted-foreground", @title && "mt-1"]}>{msg}</p>
+
       <p class="sr-only">{gettext("close")}</p>
+    </div>
+    """
+  end
+
+  @doc """
+  A one-line explainer at the top of a money register saying which way the
+  money moves, so Receipts (in) and Vendor payments (out) cannot be mistaken
+  for each other.
+
+      <.money_flow_note id="receipts-intro" direction="in">…</.money_flow_note>
+  """
+  attr :id, :string, required: true
+  attr :direction, :string, values: ~w(in out), required: true
+  slot :inner_block, required: true
+
+  def money_flow_note(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class={[
+        "flex items-start gap-3 rounded-md border border-l-4 border-border bg-muted/30 px-4 py-3 text-sm",
+        @direction == "in" && "border-l-chart-3",
+        @direction == "out" && "border-l-chart-1"
+      ]}
+    >
+      <span class={[
+        "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full",
+        @direction == "in" && "bg-chart-3/15 text-chart-3",
+        @direction == "out" && "bg-chart-1/15 text-chart-1"
+      ]}>
+        <.icon
+          name={if(@direction == "in", do: "hero-arrow-down-left", else: "hero-arrow-up-right")}
+          class="size-3.5"
+        />
+      </span>
+
+      <div class="text-muted-foreground">{render_slot(@inner_block)}</div>
+    </div>
+    """
+  end
+
+  @doc """
+  The RealInvoice logo (`priv/static/images/realinvoice-mark.svg`), the same
+  file the browser tab uses.
+
+      <.brand_mark class="size-7" />
+  """
+  attr :class, :any, default: "size-7"
+
+  def brand_mark(assigns) do
+    ~H"""
+    <img src="/images/realinvoice-mark.svg" alt="RealInvoice" class={["shrink-0", @class]} />
+    """
+  end
+
+  @doc """
+  The serial-number column: `sno_head/1` in the header row, `sno_cell/1` first
+  in each body row. The number itself comes from a CSS counter (`.sno-cell` in
+  `app.css`), so it stays right for streams, live inserts and filtering.
+  """
+  def sno_head(assigns) do
+    ~H"""
+    <SaladUI.Table.table_head class="sno-col w-12 font-normal text-tertiary-foreground">
+      S.No
+    </SaladUI.Table.table_head>
+    """
+  end
+
+  def sno_cell(assigns) do
+    ~H"""
+    <SaladUI.Table.table_cell class="sno-cell w-12 tabular-nums text-muted-foreground">
+    </SaladUI.Table.table_cell>
+    """
+  end
+
+  @doc """
+  A list of records as a table, with one `:col` slot per column and an
+  optional `:action` slot for the row's buttons.
+
+      <.record_table id="vendors" rows={@vendors} row_id={&"vendor-\#{&1.id}"}>
+        <:col :let={v} label="Name">{v.name}</:col>
+        <:col :let={v} label="Owed" align="right">{money(v.owed)}</:col>
+      </.record_table>
+  """
+  attr :id, :string, required: true
+  attr :rows, :list, required: true
+  attr :row_id, :any, default: nil
+  attr :row_class, :any, default: nil
+  attr :serial, :boolean, default: true, doc: "show the S.No column first"
+
+  slot :col, required: true do
+    attr :label, :string
+    attr :align, :string
+    attr :class, :string
+  end
+
+  slot :action
+  slot :foot
+
+  def record_table(assigns) do
+    ~H"""
+    <div class="relative overflow-x-auto">
+      <SaladUI.Table.table id={@id}>
+        <SaladUI.Table.table_header>
+          <SaladUI.Table.table_row>
+            <.sno_head :if={@serial} />
+            <SaladUI.Table.table_head
+              :for={col <- @col}
+              class={
+                if(col[:align] == "right",
+                  do: "text-right font-normal text-tertiary-foreground",
+                  else: "font-normal text-tertiary-foreground"
+                )
+              }
+            >
+              {col[:label]}
+            </SaladUI.Table.table_head>
+
+            <SaladUI.Table.table_head
+              :if={@action != []}
+              class="w-24 text-right font-normal text-tertiary-foreground"
+            >
+              Actions
+            </SaladUI.Table.table_head>
+          </SaladUI.Table.table_row>
+        </SaladUI.Table.table_header>
+
+        <SaladUI.Table.table_body>
+          <SaladUI.Table.table_row
+            :for={row <- @rows}
+            id={@row_id && @row_id.(row)}
+            class={@row_class && @row_class.(row)}
+          >
+            <.sno_cell :if={@serial} />
+            <SaladUI.Table.table_cell
+              :for={col <- @col}
+              class={
+                Enum.join(
+                  [col[:align] == "right" && "text-right whitespace-nowrap tabular-nums", col[:class]]
+                  |> Enum.filter(& &1),
+                  " "
+                )
+              }
+            >
+              {render_slot(col, row)}
+            </SaladUI.Table.table_cell>
+
+            <SaladUI.Table.table_cell :if={@action != []} class="text-right whitespace-nowrap">
+              {render_slot(@action, row)}
+            </SaladUI.Table.table_cell>
+          </SaladUI.Table.table_row>
+          {render_slot(@foot)}
+        </SaladUI.Table.table_body>
+      </SaladUI.Table.table>
+    </div>
+    """
+  end
+
+  @doc """
+  A labelled form field with its errors: text-like inputs, a textarea, a
+  select (pass `options` as `[{label, value}]`) or a checkbox.
+
+      <.field_row field={@form[:legal_name]} label="Legal name" />
+      <.field_row field={@form[:state]} label="State" type="select" options={@states} />
+  """
+  attr :field, Phoenix.HTML.FormField, required: true
+  attr :label, :string, required: true
+  attr :type, :string, default: "text"
+  attr :options, :list, default: []
+  attr :prompt, :string, default: nil
+  attr :hint, :string, default: nil
+  attr :class, :any, default: nil
+
+  attr :rest, :global,
+    include: ~w(placeholder maxlength min max step rows autocomplete inputmode required disabled)
+
+  def field_row(assigns) do
+    assigns =
+      assign(assigns, :errors, Enum.map(assigns.field.errors, &translate_error/1))
+
+    ~H"""
+    <div class={["space-y-1.5", @class]}>
+      <%= if @type == "checkbox" do %>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="hidden" name={@field.name} value="false" />
+          <input
+            type="checkbox"
+            id={@field.id}
+            name={@field.name}
+            value="true"
+            checked={@field.value in [true, "true"]}
+            class="size-4 rounded border-input accent-primary"
+            {@rest}
+          /> {@label}
+        </label>
+      <% else %>
+        <label for={@field.id} class="text-sm font-medium">{@label}</label>
+        <%= cond do %>
+          <% @type == "select" -> %>
+            <.select_input
+              id={@field.id}
+              name={@field.name}
+              value={@field.value}
+              prompt={@prompt}
+              {@rest}
+            >
+              <option
+                :for={{label, value} <- @options}
+                value={value}
+                selected={to_string(@field.value) == to_string(value)}
+              >
+                {label}
+              </option>
+            </.select_input>
+          <% @type == "textarea" -> %>
+            <textarea
+              id={@field.id}
+              name={@field.name}
+              class="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-hidden"
+              {@rest}
+            >{Phoenix.HTML.Form.normalize_value("textarea", @field.value)}</textarea>
+          <% true -> %>
+            <input
+              type={@type}
+              id={@field.id}
+              name={@field.name}
+              value={Phoenix.HTML.Form.normalize_value(@type, @field.value)}
+              class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-hidden"
+              {@rest}
+            />
+        <% end %>
+      <% end %>
+
+      <p :if={@hint} class="text-xs text-tertiary-foreground">{@hint}</p>
+
+      <p :for={error <- @errors} class="text-xs text-destructive">{error}</p>
     </div>
     """
   end
@@ -91,7 +395,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   attr :value, :any, default: nil
   attr :prompt, :string, default: nil, doc: "a blank leading option, e.g. \"All nodes\""
   attr :class, :any, default: nil
-  attr :rest, :global
+  attr :rest, :global, include: ~w(disabled required)
   slot :inner_block, required: true
 
   def select_input(assigns) do
@@ -194,8 +498,11 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <span class="mb-5 flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <span class={[@icon, "size-6 bg-muted-foreground"]} />
       </span>
+
       <h2 class="text-sm font-medium">{@title}</h2>
+
       <p class="mt-1.5 text-sm text-muted-foreground">{@message}</p>
+
       <p :if={@inner_block != []} class="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
         {render_slot(@inner_block)}
       </p>
@@ -227,6 +534,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-6"
       >
         <dt class="w-48 shrink-0 text-sm text-muted-foreground">{row.label}</dt>
+
         <dd class="min-w-0 text-sm">{render_slot(row)}</dd>
       </div>
     </dl>
@@ -246,6 +554,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <h2 class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">
         {@title}
       </h2>
+
       <p :if={@description} class="mt-1 text-sm text-muted-foreground">{@description}</p>
     </div>
     """
@@ -278,16 +587,6 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   Translates an error message using gettext.
   """
   def translate_error({msg, opts}) do
-    # When using gettext, we typically pass the strings we want
-    # to translate as a static argument:
-    #
-    #     # Translate the number of files with plural rules
-    #     dngettext("errors", "1 file", "%{count} files", count)
-    #
-    # However the error messages in our forms and APIs are generated
-    # dynamically, so we need to translate them by calling Gettext
-    # with our gettext backend as first argument. Translations are
-    # available in the errors.po file (as we use the "errors" domain).
     if count = opts[:count] do
       Gettext.dngettext(RealinvoiceCloudWeb.Gettext, "errors", msg, msg, count, opts)
     else

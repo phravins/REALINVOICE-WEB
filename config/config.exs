@@ -1,10 +1,3 @@
-# This file is responsible for configuring your application
-# and its dependencies with the aid of the Config module.
-#
-# This configuration file is loaded before any dependency and
-# is restricted to this project.
-
-# General application configuration
 import Config
 
 config :realinvoice_cloud, :scopes,
@@ -24,7 +17,6 @@ config :realinvoice_cloud,
   ecto_repos: [RealinvoiceCloud.Repo],
   generators: [timestamp_type: :utc_datetime]
 
-# Configure the endpoint
 config :realinvoice_cloud, RealinvoiceCloudWeb.Endpoint,
   url: [host: "localhost"],
   adapter: Bandit.PhoenixAdapter,
@@ -35,31 +27,19 @@ config :realinvoice_cloud, RealinvoiceCloudWeb.Endpoint,
   pubsub_server: RealinvoiceCloud.PubSub,
   live_view: [signing_salt: "eUTWrN51"]
 
-# Configure LiveView
-config :phoenix_live_view,
-  # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
-  root_tag_attribute: "phx-r"
+config :phoenix_live_view, root_tag_attribute: "phx-r"
 
-# Configure the mailer
-#
-# By default it uses the "Local" adapter which stores the emails
-# locally. You can see the emails in your browser, at "/dev/mailbox".
-#
-# For production it's recommended to configure a different adapter
-# at the `config/runtime.exs`.
 config :realinvoice_cloud, RealinvoiceCloud.Mailer, adapter: Swoosh.Adapters.Local
 
-# Configure esbuild (the version is required)
 config :esbuild,
   version: "0.25.4",
   realinvoice_cloud: [
     args:
-      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+      ~w(js/app.js js/theme.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]
 
-# Configure tailwind (the version is required)
 config :tailwind,
   version: "4.3.0",
   realinvoice_cloud: [
@@ -71,34 +51,35 @@ config :tailwind,
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]
 
-# Staff login rate limiting. Two independent sliding-window limits; see
-# RealinvoiceCloud.Accounts.LoginThrottle for why these are rows in Postgres
-# rather than counters in memory.
+# Sliding-window limits on failed staff sign-ins (see Accounts.LoginThrottle).
 config :realinvoice_cloud, RealinvoiceCloud.Accounts.LoginThrottle,
   max_failures_per_email: 5,
   max_failures_per_ip: 20,
   window_minutes: 15,
   retention_hours: 24
 
-# Configure Elixir's Logger
+# Desk sync: clock skew allowed on signed requests, how long a nonce is
+# remembered (must exceed twice the skew), and per-minute request limits.
+config :realinvoice_cloud, RealinvoiceCloud.Connectivity,
+  signature_skew_seconds: 300,
+  nonce_ttl_seconds: 900,
+  requests_per_minute: 60,
+  auth_failures_per_minute: 30,
+  rotation_grace_hours: 24,
+  require_https: false
+
 config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",
   metadata: [:request_id]
 
-# Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
-# Request parameters whose values never reach the logs. Beyond passwords: the
-# one-time token in a sign-in link (a working credential until used), and a
-# desk's sync rows, which carry customer names, GSTINs and phone numbers.
-# Phoenix matches these as substrings of the key, so "token" covers
-# `user[token]` and "password" covers `current_password`.
-config :phoenix, :filter_parameters, ["password", "token", "secret", "rows"]
+# Request parameters whose values never reach the logs: credentials (passwords,
+# sign-in tokens, sync signatures), tax identifiers, and a desk's sync rows,
+# which carry customer names, GSTINs and phone numbers. Phoenix matches these
+# as substrings of the key, so "token" covers `user[token]`.
+config :phoenix,
+       :filter_parameters,
+       ~w(password token secret signature authorization gstin pan rows)
 
-# Cookies are sent over HTTPS only where the site is served over HTTPS; see
-# config/prod.exs. Read at compile time by the endpoint and RealinvoiceCloudWeb.UserAuth.
-config :realinvoice_cloud, :secure_cookies, false
-
-# Import environment specific config. This must remain at the bottom
-# of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

@@ -1,48 +1,40 @@
 defmodule RealinvoiceCloudWeb.Plugs.ContentSecurityPolicy do
   @moduledoc """
-  Sets the Content-Security-Policy for every page.
+  Sets a Content-Security-Policy on every page.
 
-  The point is containment: if text someone typed ever did reach a page as
-  markup, the browser would still refuse to run it. Scripts load only from this
-  origin; the one inline script (the theme bootstrap in `root.html.heex`) is
-  allowed by a nonce that is fresh on every response, assigned as
-  `@csp_nonce`. Styles allow inline because LiveView's JS transitions and
-  SaladUI set `style` attributes; they cannot run code.
-
-  Runs after `put_secure_browser_headers`, replacing its minimal default.
+  Scripts come only from this origin (the theme script was moved out of the
+  HTML for exactly this reason), the page cannot be framed, and forms post
+  only back here. Inline *styles* stay allowed: charts size their bars with
+  `style` attributes.
   """
-  @behaviour Plug
-
   import Plug.Conn
 
-  @impl true
   def init(opts), do: opts
 
-  @impl true
   def call(conn, _opts) do
-    nonce = 18 |> :crypto.strong_rand_bytes() |> Base.encode64()
+    host = conn.host
+
+    policy =
+      Enum.join(
+        [
+          "default-src 'self'",
+          "script-src 'self'",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob:",
+          "font-src 'self' data:",
+          "connect-src 'self' wss://#{host} ws://#{host}",
+          "frame-src 'self'",
+          "object-src 'none'",
+          "base-uri 'self'",
+          "form-action 'self'",
+          "frame-ancestors 'none'"
+        ],
+        "; "
+      )
 
     conn
-    |> assign(:csp_nonce, nonce)
-    |> put_resp_header("content-security-policy", policy(nonce))
-  end
-
-  defp policy(nonce) do
-    Enum.join(
-      [
-        "default-src 'self'",
-        "script-src 'self' 'nonce-#{nonce}'",
-        "style-src 'self' 'unsafe-inline'",
-        # blob: is the preview of a photo being uploaded.
-        "img-src 'self' data: blob:",
-        "font-src 'self'",
-        "connect-src 'self'",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-        "frame-ancestors 'none'"
-      ],
-      "; "
-    )
+    |> put_resp_header("content-security-policy", policy)
+    |> put_resp_header("referrer-policy", "same-origin")
+    |> put_resp_header("permissions-policy", "camera=(), microphone=(), geolocation=()")
   end
 end

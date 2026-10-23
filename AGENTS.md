@@ -1,137 +1,126 @@
 This is a web application written using the Phoenix web framework.
 
-## RealInvoice Cloud specifics
+## RealInvoice specifics
 
-This app deviates from the stock `phx.new` output in ways that override some of
-the generated Phoenix guidance below:
+RealInvoice is an operational register for Indian small businesses: sales
+invoices, purchase bills, customer receipts, vendor payments, receivables and
+payables, GST visibility and accountant exports. It is **not** full
+accounting — no ledgers, trial balance, P&L or balance sheet. Keep it that way.
 
-- **The component library is [SaladUI](https://hexdocs.pm/salad_ui), not daisyUI
-  and not hand-rolled components.** daisyUI has been removed. `use SaladUI` is in
-  `html_helpers/0`, so `<.button>`, `<.input>`, `<.label>`, `<.form_item>`,
-  `<.card>`, `<.table>`, `<.dropdown_menu>`, `<.sidebar_*>` and the rest are
-  available in every template. Reach for a SaladUI component before writing one.
-- `core_components.ex` keeps only what SaladUI does not cover: `<.flash>`,
-  `<.empty_state>`, `<.detail_list>`, `<.section_heading>`, the `show/hide` JS
-  transitions and error translation. `<.icon>` and `<.input>` now come from
-  SaladUI.
-- **All colour comes from the design tokens** at the top of `assets/css/app.css`
-  (`bg-background`, `text-muted-foreground`, `border-border`, `bg-sidebar`, …).
-  Never hardcode a colour. The palette is the OSWORKS house palette shared with
-  the Office Console: rust accent on warm cream/charcoal neutrals, flat surfaces,
-  small radii. Both light and dark are defined; dark is a `.dark` class on
-  `<html>`, driven by the inline script in `root.html.heex`.
-- **Typography is Twenty CRM's, ported 1:1** — see `docs/DESIGN_TOKENS.md`, which
-  names the source file and commit for every value. Two rules follow from it:
-  - **`text-sm` is body text (13px)**, not Tailwind's default 14px. Read the size
-    utilities by role: `text-2xs` 11px caps labels, `text-xs` 12px captions,
-    `text-sm` 13px body, `text-base` 16px, `text-xl` 24px. `body` already sets
-    13px, so an element only names a size to step off the body line.
-  - **Hierarchy is carried by colour, not size.** The ladder is
-    `text-foreground` → `text-muted-foreground` → `text-tertiary-foreground` →
-    `text-faint-foreground` → `text-disabled-foreground`. A column header, a
-    caption and a body line are all 13px; they differ only in which step they
-    sit on. Don't shrink text to make it quieter.
-- SaladUI concatenates some of its component classes instead of merging them
-  (`sidebar_group_label` is one), so a class you pass can silently lose to its
-  own. Where `classes/1` is used, TwMerge resolves the conflict and passing a
-  class works; where `Enum.join` is used, it does not — check before assuming.
-- **Two layouts.** Signed-in screens use `<Layouts.app ... active={:section}
-  title="…">`; the login screens use `<Layouts.auth flash={@flash}>`.
-- **There is no public registration.** Accounts are provisioned by
-  `priv/repo/seeds.exs` via `Accounts.create_staff_user/1`. Do not add a
-  `/users/register` route.
-- **Password sign-ins are rate limited** by `Accounts.LoginThrottle` — 5
-  failures per email and 20 per IP over a sliding 15-minute window, counted in
-  `failed_login_attempts`. The check runs *before* the password is verified;
-  never reorder that, or a correct password would slip past an active block.
-  A success clears the email's failures only, never the IP's.
-- **The billing data model lives in `RealinvoiceCloud.Billing`** (customers,
-  items, invoices, invoice lines, credit notes, credit note lines). Every row
-  carries a `store_node_id`; invoice, credit note numbers and item codes are
-  unique *per desk*, not globally.
-- **Never recompute a desk's GST figures.** Subtotal, CGST/SGST/IGST and grand
-  total are stored exactly as the desk sent them. Validations check integrity,
-  not arithmetic.
-- **Money is `Decimal`, never a float**, and is rendered through
-  `RealinvoiceCloudWeb.Format.money/1` (Indian digit grouping).
-- **Desk rows are still the desk's.** A synced invoice is append-only and its
-  figures are stored exactly as sent; nothing here rewrites one, and there is no
-  delete UI or context function for any billing table.
-- **The back office can raise its own documents**, and they are kept separate by
-  their desk id, not by a null: `Billing.cloud_desk/0` ("CLOUD"). Invoice numbers
-  are unique per desk, so the office's series and a till's can never collide, and
-  `Billing.owned_by_desk?/1` is what the UI checks before letting someone edit a
-  record a desk owns (allowed, but the desk wins on its next sync — say so).
-  - `Billing.create_manual_invoice/1` is the only way to raise one. It allocates
-    the number inside the inserting transaction (`next_invoice_no/2`, retried on
-    collision), totals the lines through `RealinvoiceCloud.Billing.Gst`, and
-    broadcasts like any other invoice.
-  - **`Gst` computes only the office's own figures.** A desk's are never
-    recomputed — that rule is unchanged and is the reason the module's doc says
-    so twice. If you need a total for a synced invoice, read it.
-  - Items are creatable too (`Billing.create_item/1`, CLOUD desk forced;
-    `update_item/2` never changes the desk). Line discounts come off **before**
-    tax in `Gst.price_line/1`; anything that shows a per-line or per-unit price
-    must call it rather than doing its own arithmetic.
-- **Place of supply is chosen from `Billing.IndianStates`**, never typed, in any
-  form the back office owns: `Gst.intra_state?/1` compares names, so a typo would
-  silently charge IGST. The schema still accepts free text because desks send it.
-- **A person's banner is generated, not stored** (`RealinvoiceCloudWeb.Banner`,
-  from user id + `banner_seed`). Keep it numbers-only: it is inlined as raw SVG,
-  so no user-supplied text may ever go into it.
-- The avatar component is `<.user_avatar>` — SaladUI already defines `avatar/1`,
-  and a second import of the same name does not compile. Uploads go through
-  `RealinvoiceCloudWeb.Uploads`; production needs `:uploads_dir` on persistent
-  storage.
-- **Security rules** (README "Security"; each has an attack-shaped test in the
-  two `security_test.exs` files — keep them passing):
-  - Ingest sets `node_id` on everything it writes, **nested lines included**,
-    and drops any primary key a desk sends. Never cast a foreign key straight
-    from the wire.
-  - Back-office writes never set `node_id` / `client_id` (`office_attrs/1` in
-    `Billing`) — those are the desk's sync identity.
-  - Uploads are sniffed by content (`Uploads.store_avatar/3`), stored outside
-    `priv/static` under random names, and served only through
-    `Plugs.ServeUploads` behind the login. Never add `uploads` to
-    `static_paths/0`, and never accept SVG.
-  - Every page has a CSP with a per-request nonce. **An inline `<script>` needs
-    `nonce={@csp_nonce}`** or the browser will refuse it; prefer app.js.
-  - New sensitive request params (tokens, secrets, bulk PII) go in
-    `:filter_parameters`. Log caller-supplied strings through
-    `LoginThrottle.loggable/1` or `inspect/1`, never raw.
-  - Anything shown on someone's profile is scoped to the CLOUD desk; a desk
-    controls `created_by` on its own rows.
-- **Ingest lives in `RealinvoiceCloud.Sync`**, behind `POST /api/sync/ingest`.
-  Its rules — idempotency by the desk's `client_id`, append-only invoices,
-  upserted customers/items, one transaction per row so a bad row does not sink
-  the batch — are documented in that module and in the README. Do not weaken
-  them.
-- **Ingest is authenticated by per-node API tokens** (`RealinvoiceCloud.Nodes`).
-  A token is hashed with SHA-256 and looked up against *active* nodes only;
-  anything else is a 401. There is no fallback — never reintroduce one.
-- A node token is shown once at registration and only its hash is stored. There
-  is deliberately no way to display it again; do not add one.
-- **Multi-tenancy is still deferred.** `nodes.tenant_id` exists and is indexed
-  but nothing populates or filters on it. A token is scoped to a desk, not a
-  tenant.
-- The identity of a synced row is **(node_id, client_id)**, never client_id
-  alone — client ids are only unique within the desk that generated them.
-- Ingest goes through `Billing.create_invoice/1` and `create_credit_note/1`,
-  which broadcast. Anything that writes invoices or credit notes should go
-  through them too, or the live screens go quiet.
-- **A credit note corrects an invoice; it never edits one.** Its figures are
-  stored *positive* and subtracted where they are reported — do not persuade the
-  schema to hold negatives. It counts against **its own date**, not the
-  invoice's, so a correction never restates a day already reported on. And it
-  must resolve to a stored invoice: `original_invoice_id` is `NOT NULL` and
-  ingest rejects an unlinkable note rather than storing one that nets off
-  nothing.
-- **No figure the back office reports may be gross once credits exist.** The
-  dashboard, the invoice list and the invoice page all show net, with the gross
-  and the credited amount alongside so the netting is visible. If you add a
-  revenue figure anywhere, net it — `Billing.net_total/1` and the
-  `credit_note_count` / `credited_total` virtual fields (one left-joined
-  subquery in `with_credit_totals/1`, not a query per row) are there for it.
+### Where things live
+
+```
+lib/realinvoice_cloud/
+  accounts/      users, sessions, login throttle, Scope, Permissions (roles)
+  company/       Company (profile, financial years, numbering, period lock)
+  sales/         Sales (customers, invoices, credit notes), Receipts, Receivables
+  purchases/     Purchases (vendors, categories, bills, payments), Payables
+  catalogue/     Catalogue (items & services)
+  gst/           Tax (GST arithmetic), Gstin, States, Gstr1, Position
+  connectivity/  desk sync: Ingest (push), Outbound (pull), Nodes, Signature,
+                 Nonce, RateLimiter, SecretVault
+  audit/         Audit trail
+  exports/       Csv, Registers, Backup
+  analytics/     Dashboard, Ageing
+  documents/     InvoicePdf, Attachments (private file storage)
+lib/realinvoice_cloud_web/
+  live/{sales,purchases,catalogue,gst,reports,settings,connectivity}/…
+  controllers/{api,documents,exports}/…   plugs/…   components/…
+```
+
+Put new code in the folder of its domain. Module names match their paths.
+
+### Rules that must not be broken
+
+- **Authorisation is checked three times.** `Accounts.Permissions` is the only
+  role matrix (owner, accountant, billing, purchase). Every LiveView declares
+  `on_mount {UserAuth, {:require, action}}`. Every controller that serves data
+  uses `Plugs.RequirePermission`. Every context function that writes takes a
+  `%Scope{}` and calls `Permissions.authorize/2` again. A new write path needs
+  all three.
+- **Every office write is audited inside its transaction** (`Audit.record!/4`
+  in `Repo.transact`). Never log secrets. `Audit` redacts the known keys.
+- **Period lock.** Office documents dated in a locked period cannot be created,
+  edited or cancelled. Call `Company.ensure_open/1` in every such write. Desk
+  ingest is still accepted but flagged `posted_after_lock`.
+- **A tax invoice is cancelled, never deleted** (`Sales.cancel_invoice/3`,
+  owner only; refused once credit notes or receipts are recorded against it).
+  A desk invoice cancelled in the office is reported to its desk through
+  `Outbound` (`invoice_status`). Cancelled invoices count towards no figure:
+  filter `status == "issued"` in any revenue or GST query.
+- **Never recompute a desk's GST figures.** Desk subtotal and CGST/SGST/IGST are
+  stored as sent. `Gst.Tax` prices only the office's own invoices and the
+  purchase bills entered here. Derived per-line tax (GSTR-1 HSN and rate tables)
+  is reconciled against the stored headers, never written back.
+- **Money is `Decimal`**, displayed with `Format.money/1` (Indian grouping).
+  Revenue figures are net of credit notes (`Sales.net_total/1`,
+  `with_credit_totals/1`).
+- **Numbering** comes from `Company.next_number/4` using the owner's
+  `NumberSeries`. Allocate inside the inserting transaction and retry on a
+  unique clash. Tax invoice and credit note numbers are at most 16 characters
+  (Rule 46).
+- **GSTIN** is checked with `Gst.Gstin.valid?/1` (check digit) on office writes
+  only. Desk-synced rows are never rejected for it. Place of supply and states
+  are picked from `Gst.States`, never typed.
+- **Settlement.** Receipts and vendor payments are allocated to documents. An
+  allocation may not exceed the outstanding amount, and allocations may not
+  exceed the amount plus TDS. Invoices paid Cash/Card/UPI are settled at sale
+  (`Receipts.settled_at_sale/0`).
+- **Attachments** go through `Documents.Attachments`: magic-byte type check,
+  random name, stored outside `priv/static`. They are served only by
+  `Documents.AttachmentController`. Never put private files under
+  `Plug.Static`.
+- **Profile photos** go through `RealinvoiceCloudWeb.Uploads.store_avatar/3`
+  (magic-byte check, random name, outside `priv/static`) and are served only by
+  `Plugs.ServeUploads` behind the login. Never add `uploads` to
+  `static_paths/0`, and never accept SVG.
+- **Sync identity is ingest's alone.** Office writes to customers and items pass
+  their attrs through `Sales.office_attrs/1`, which drops `node_id` and
+  `client_id`. Ingest stamps `node_id` on every row *and every nested line*, and
+  drops any primary key a desk sends — never cast a foreign key from the wire.
+- **Profiles** (`Sales.profile_stats/2`, `recent_activity/2`) are scoped to the
+  CLOUD desk: a desk controls `created_by` on the rows it sends.
+- New sensitive request params (tokens, secrets, bulk PII) go in
+  `:filter_parameters`. Log caller-supplied strings through
+  `LoginThrottle.loggable/1` or `inspect/1`, never raw.
+- The attack-shaped tests in the two `security_test.exs` files guard these
+  rules; keep them passing.
+- **Exports** go through `Exports.Csv`, which neutralises formula injection.
+  The backup never includes password hashes, session tokens, token hashes or
+  signing secrets.
+
+### Desk sync security (see `docs/SYNC_PROTOCOL.md`)
+
+- `Plugs.RequireSyncAuth` guards `/api/sync/*`. It enforces HTTPS only (403, no
+  redirect), then the token, then rate limits, then the HMAC signature and
+  nonce. Do not reorder these checks or weaken them.
+- A token is stored as SHA-256 and the signing secret AES-256-GCM encrypted
+  (`SecretVault`). Neither can be displayed again: there is no "show token"
+  feature, and do not add one. Rotation keeps the old pair for a grace period.
+- `signed` desks must sign every request. `legacy` desks may send unsigned
+  requests (flagged) until the owner requires signing.
+- A synced row is identified by **(node_id, client_id)**, never client_id alone.
+  Ingest is idempotent, invoices and credit notes are append-only, and the desk
+  identity comes from the credentials, never the payload.
+- `Outbound` (pull) returns only office records, the company profile, and
+  payment status and office cancellations for the requesting desk's own
+  invoices.
+
+### UI conventions
+
+- **SaladUI** is the component library (`<.button>`, `<.input>`, `<.table>`,
+  `<.sidebar_*>`, …). `core_components.ex` adds `record_table`, `field_row`,
+  `row_actions`, `select_input`, `detail_list`, `section_heading` and
+  `empty_state`. Use these before writing new ones.
+- Every colour is a design token from `assets/css/app.css`. The chart slots
+  `--chart-1..5` are validated for colour-blind safety. Text sizes follow the
+  Twenty CRM scale in `docs/DESIGN_TOKENS.md` (`text-sm` is 13px body text).
+- There is no inline `<script>`: the CSP forbids it. Scripts live in
+  `assets/js/` (theme.js loads synchronously, app.js deferred).
+- There is no public registration. The owner adds people under
+  Settings → Users & roles. `priv/repo/seeds.exs` seeds the first owner.
+- Password sign-ins are rate limited by `Accounts.LoginThrottle`, checked
+  *before* the password is verified.
 
 ## Project guidelines
 
