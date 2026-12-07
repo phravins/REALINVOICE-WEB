@@ -79,8 +79,14 @@ defmodule RealinvoiceCloudWeb do
       use Gettext, backend: RealinvoiceCloudWeb.Gettext
 
       import Phoenix.HTML
-      use SaladUI
+      # Icons only: buttons, inputs, tables, forms and badges are the TransAcct
+      # kit's, drawn by CoreComponents with SaladUI-compatible attributes.
+      import SaladUI.Icon
+      # The current shell's sidebar and account menu, until they are replaced.
+      import SaladUI.Sidebar
+      import SaladUI.DropdownMenu
       import RealinvoiceCloudWeb.CoreComponents
+      import RealinvoiceCloudWeb.Paging, only: [pager: 1]
       import RealinvoiceCloudWeb.Format
       import RealinvoiceCloudWeb.Authorization
 

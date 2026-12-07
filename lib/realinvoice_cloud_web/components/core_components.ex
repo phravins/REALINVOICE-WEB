@@ -1,15 +1,17 @@
 defmodule RealinvoiceCloudWeb.CoreComponents do
   @moduledoc """
-  App-level building blocks that sit alongside SaladUI.
+  The app's components, drawn with the TransAcct UI kit
+  (`assets/css/transacct-ui.css`) so the web back office matches the desktop app:
+  dense tables (`.dt`), compact fields (`.field`, `.input`, `.select`), `.btn`
+  buttons, soft `.tag`s and toasts.
 
-  The component library for this app is [SaladUI](https://hexdocs.pm/salad_ui) —
-  buttons, inputs, tables, cards, the sidebar and so on all come from there and
-  are imported into every template by `RealinvoiceCloudWeb.html_helpers/0`. This
-  module only keeps the few pieces SaladUI does not cover: flash notices, the JS
-  show/hide transitions they use, and Ecto error translation.
+  `button/1`, `input/1`, `textarea/1`, `label/1`, `badge/1`, the `form_*` and the
+  `table*` components keep **SaladUI's attributes**, so pages written against
+  SaladUI keep working; only their markup and classes are the kit's. SaladUI
+  itself is still used for icons (see `RealinvoiceCloudWeb.html_helpers/0`).
 
-  Everything here is styled from the design tokens in `assets/css/app.css`, so it
-  follows the light/dark theme with the rest of the app.
+  Every colour comes from the design tokens in `assets/css/app.css` through
+  `assets/css/realinvoice-bridge.css`, so it follows the light/dark theme.
   """
   use Phoenix.Component
   use Gettext, backend: RealinvoiceCloudWeb.Gettext
@@ -35,13 +37,13 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def row_actions(assigns) do
     ~H"""
-    <div class="flex items-center justify-end gap-1">
+    <div class="row-actions">
       <.link
         :if={@editable}
         navigate={@edit_path}
         aria-label={"Edit #{@label}"}
         title={"Edit #{@label}"}
-        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="btn btn-icon"
       >
         <.icon name="hero-pencil-square" class="size-4" />
       </.link>
@@ -51,7 +53,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         href={@download_path}
         aria-label={"Download #{@label}"}
         title={"Download #{@label} as PDF"}
-        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="btn btn-icon"
       >
         <.icon name="hero-arrow-down-tray" class="size-4" />
       </a>
@@ -63,12 +65,10 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         class={["inline-flex", @delete_disabled_reason && "cursor-not-allowed"]}
         title={@delete_disabled_reason || "#{@delete_verb} #{@label}"}
       >
-        <SaladUI.Button.button
+        <button
           type="button"
-          variant="ghost"
-          size="icon"
           disabled={!is_nil(@delete_disabled_reason)}
-          class="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-35"
+          class="btn btn-icon is-danger"
           phx-click={is_nil(@delete_disabled_reason) && @delete_event}
           phx-value-id={@record_id}
           data-confirm={@confirmation}
@@ -77,7 +77,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
           aria-label={"#{@delete_verb} #{@label}"}
         >
           <.icon name="hero-trash" class="size-4" />
-        </SaladUI.Button.button>
+        </button>
       </span>
     </div>
     """
@@ -102,7 +102,11 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   attr :flash, :map, default: %{}, doc: "the map of flash messages to display"
   attr :title, :string, default: nil
   attr :kind, :atom, values: [:info, :error], doc: "used for styling and flash lookup"
-  attr :placement, :string, values: ~w(bottom top), default: "bottom"
+  attr :placement, :string,
+    values: ~w(bottom top),
+    default: "bottom",
+    doc: "kept for callers; position comes from the `.toasts` container"
+
   attr :rest, :global, doc: "the arbitrary HTML attributes to add to the flash container"
 
   slot :inner_block, doc: "the optional inner block that renders the flash message"
@@ -116,23 +120,18 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       id={@id}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       role="alert"
-      class={[
-        "fixed right-4 z-50 w-80 sm:w-96 cursor-pointer",
-        if(@placement == "top", do: "top-16", else: "bottom-4"),
-        "rounded-md border bg-popover px-4 py-3 text-sm shadow-lg",
-        @kind == :info && "text-popover-foreground",
-        @kind == :error && "border-destructive/40 text-destructive"
-      ]}
+      class={["toast", @kind == :info && "toast-info", @kind == :error && "toast-error"]}
       {@rest}
     >
-      <p :if={@title} class="flex items-center gap-1.5 font-semibold">
-        <span :if={@kind == :info} class="hero-information-circle-mini size-4" />
-        <span :if={@kind == :error} class="hero-exclamation-circle-mini size-4" /> {@title}
-      </p>
-
-      <p class={["text-muted-foreground", @title && "mt-1"]}>{msg}</p>
-
-      <p class="sr-only">{gettext("close")}</p>
+      <.icon :if={@kind == :info} name="hero-check-circle-solid" class="toast-icon" />
+      <.icon :if={@kind == :error} name="hero-exclamation-circle-solid" class="toast-icon" />
+      <div class="min-w-0 flex-1 text-ink">
+        <p :if={@title} class="font-semibold">{@title}</p>
+        <p class="text-ink-2">{msg}</p>
+      </div>
+      <button type="button" class="btn btn-icon btn-xs" aria-label={gettext("close")}>
+        <.icon name="hero-x-mark" class="size-4" />
+      </button>
     </div>
     """
   end
@@ -153,7 +152,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
     <div
       id={@id}
       class={[
-        "flex items-start gap-3 rounded-md border border-l-4 border-border bg-muted/30 px-4 py-3 text-sm",
+        "callout border-l-4 text-ink-2",
         @direction == "in" && "border-l-chart-3",
         @direction == "out" && "border-l-chart-1"
       ]}
@@ -169,7 +168,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
         />
       </span>
 
-      <div class="text-muted-foreground">{render_slot(@inner_block)}</div>
+      <div>{render_slot(@inner_block)}</div>
     </div>
     """
   end
@@ -195,16 +194,13 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   """
   def sno_head(assigns) do
     ~H"""
-    <SaladUI.Table.table_head class="sno-col w-12 font-normal text-tertiary-foreground">
-      S.No
-    </SaladUI.Table.table_head>
+    <th class="sno-col cell-id"><span class="th">S.No</span></th>
     """
   end
 
   def sno_cell(assigns) do
     ~H"""
-    <SaladUI.Table.table_cell class="sno-cell w-12 tabular-nums text-muted-foreground">
-    </SaladUI.Table.table_cell>
+    <td class="sno-cell cell-id"></td>
     """
   end
 
@@ -234,59 +230,36 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def record_table(assigns) do
     ~H"""
-    <div class="relative overflow-x-auto">
-      <SaladUI.Table.table id={@id}>
-        <SaladUI.Table.table_header>
-          <SaladUI.Table.table_row>
+    <div class="dt-wrap">
+      <table id={@id} class="dt">
+        <thead>
+          <tr>
             <.sno_head :if={@serial} />
-            <SaladUI.Table.table_head
-              :for={col <- @col}
-              class={
-                if(col[:align] == "right",
-                  do: "text-right font-normal text-tertiary-foreground",
-                  else: "font-normal text-tertiary-foreground"
-                )
-              }
-            >
-              {col[:label]}
-            </SaladUI.Table.table_head>
+            <th :for={col <- @col} class={col[:align] == "right" && "num"}>
+              <span class="th">{col[:label]}</span>
+            </th>
+            <th :if={@action != []} class="cell-actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
 
-            <SaladUI.Table.table_head
-              :if={@action != []}
-              class="w-24 text-right font-normal text-tertiary-foreground"
-            >
-              Actions
-            </SaladUI.Table.table_head>
-          </SaladUI.Table.table_row>
-        </SaladUI.Table.table_header>
-
-        <SaladUI.Table.table_body>
-          <SaladUI.Table.table_row
+        <tbody>
+          <tr
             :for={row <- @rows}
             id={@row_id && @row_id.(row)}
             class={@row_class && @row_class.(row)}
           >
             <.sno_cell :if={@serial} />
-            <SaladUI.Table.table_cell
-              :for={col <- @col}
-              class={
-                Enum.join(
-                  [col[:align] == "right" && "text-right whitespace-nowrap tabular-nums", col[:class]]
-                  |> Enum.filter(& &1),
-                  " "
-                )
-              }
-            >
+            <td :for={col <- @col} class={[col[:align] == "right" && "num", col[:class]]}>
               {render_slot(col, row)}
-            </SaladUI.Table.table_cell>
+            </td>
 
-            <SaladUI.Table.table_cell :if={@action != []} class="text-right whitespace-nowrap">
+            <td :if={@action != []} class="cell-actions">
               {render_slot(@action, row)}
-            </SaladUI.Table.table_cell>
-          </SaladUI.Table.table_row>
+            </td>
+          </tr>
           {render_slot(@foot)}
-        </SaladUI.Table.table_body>
-      </SaladUI.Table.table>
+        </tbody>
+      </table>
     </div>
     """
   end
@@ -314,9 +287,9 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       assign(assigns, :errors, Enum.map(assigns.field.errors, &translate_error/1))
 
     ~H"""
-    <div class={["space-y-1.5", @class]}>
+    <div class={["field", @class]}>
       <%= if @type == "checkbox" do %>
-        <label class="flex items-center gap-2 text-sm">
+        <label class="check-label">
           <input type="hidden" name={@field.name} value="false" />
           <input
             type="checkbox"
@@ -324,12 +297,12 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             name={@field.name}
             value="true"
             checked={@field.value in [true, "true"]}
-            class="size-4 rounded border-input accent-primary"
+            class="checkbox"
             {@rest}
           /> {@label}
         </label>
       <% else %>
-        <label for={@field.id} class="text-sm font-medium">{@label}</label>
+        <label for={@field.id} class="field-label">{@label}</label>
         <%= cond do %>
           <% @type == "select" -> %>
             <.select_input
@@ -337,6 +310,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
               name={@field.name}
               value={@field.value}
               prompt={@prompt}
+              class={@errors != [] && "is-invalid"}
               {@rest}
             >
               <option
@@ -351,7 +325,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
             <textarea
               id={@field.id}
               name={@field.name}
-              class="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-hidden"
+              class={["textarea w-full", @errors != [] && "is-invalid"]}
               {@rest}
             >{Phoenix.HTML.Form.normalize_value("textarea", @field.value)}</textarea>
           <% true -> %>
@@ -360,21 +334,23 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
               id={@field.id}
               name={@field.name}
               value={Phoenix.HTML.Form.normalize_value(@type, @field.value)}
-              class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-hidden"
+              class={["input w-full", @errors != [] && "is-invalid"]}
               {@rest}
             />
         <% end %>
       <% end %>
 
-      <p :if={@hint} class="text-xs text-tertiary-foreground">{@hint}</p>
+      <p :if={@hint} class="field-hint">{@hint}</p>
 
-      <p :for={error <- @errors} class="text-xs text-destructive">{error}</p>
+      <p :for={error <- @errors} class="field-error">
+        <.icon name="hero-exclamation-circle-mini" class="size-4" />{error}
+      </p>
     </div>
     """
   end
 
   @doc """
-  A native `<select>`, styled to match SaladUI's input.
+  A native `<select>`, styled as the kit's `.select`.
 
   SaladUI's own `select/1` builds its hidden input in JavaScript after mount, so
   its value is invisible to `phx-change` on first render and to
@@ -400,17 +376,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def select_input(assigns) do
     ~H"""
-    <select
-      id={@id}
-      name={@name}
-      class={[
-        "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm",
-        "focus-visible:outline-hidden focus-visible:border-ring focus-visible:ring-ring/50",
-        "focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50",
-        @class
-      ]}
-      {@rest}
-    >
+    <select id={@id} name={@name} class={["select w-full", @class]} {@rest}>
       <option :if={@prompt} value="" selected={@value in [nil, ""]}>{@prompt}</option>
       {render_slot(@inner_block)}
     </select>
@@ -478,8 +444,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   @doc """
   A centred icon + message block for screens that have nothing to show yet.
 
-  SaladUI has no empty-state component, so this is a plain flat block built from
-  the same tokens.
+  The kit's `.empty` block.
 
   ## Examples
 
@@ -494,24 +459,17 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def empty_state(assigns) do
     ~H"""
-    <div class="flex flex-col items-center justify-center px-6 py-24 text-center">
-      <span class="mb-5 flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <span class={[@icon, "size-6 bg-muted-foreground"]} />
-      </span>
-
-      <h2 class="text-sm font-medium">{@title}</h2>
-
-      <p class="mt-1.5 text-sm text-muted-foreground">{@message}</p>
-
-      <p :if={@inner_block != []} class="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
-        {render_slot(@inner_block)}
-      </p>
+    <div class="empty">
+      <span class="empty-icon"><.icon name={@icon} /></span>
+      <p class="empty-title">{@title}</p>
+      <p class="text-ink-2">{@message}</p>
+      <p :if={@inner_block != []} class="max-w-md text-ink-3">{render_slot(@inner_block)}</p>
     </div>
     """
   end
 
   @doc """
-  Label/value rows, hairline separated — the About/Account pane treatment.
+  Label/value rows — the kit's `.fields` record grid.
 
   ## Examples
 
@@ -528,21 +486,17 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def detail_list(assigns) do
     ~H"""
-    <dl class={["divide-y divide-border border-y border-border tabular-nums", @class]}>
-      <div
-        :for={row <- @row}
-        class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-6"
-      >
-        <dt class="w-48 shrink-0 text-sm text-muted-foreground">{row.label}</dt>
-
-        <dd class="min-w-0 text-sm">{render_slot(row)}</dd>
-      </div>
+    <dl class={["fields tabular-nums sm:grid-cols-[12rem_minmax(0,1fr)]", @class]}>
+      <%= for row <- @row do %>
+        <dt>{row.label}</dt>
+        <dd class="min-w-0">{render_slot(row)}</dd>
+      <% end %>
     </dl>
     """
   end
 
   @doc """
-  A flat section heading: a small label above a hairline rule.
+  A section heading (the kit's `.section-title`) with an optional line under it.
   """
   attr :title, :string, required: true
   attr :description, :string, default: nil
@@ -550,12 +504,506 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def section_heading(assigns) do
     ~H"""
-    <div class={["mb-4", @class]}>
-      <h2 class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">
-        {@title}
-      </h2>
+    <div class={["mb-3", @class]}>
+      <h2 class="section-title mb-0">{@title}</h2>
+      <p :if={@description} class="mt-0.5 text-ink-2">{@description}</p>
+    </div>
+    """
+  end
 
-      <p :if={@description} class="mt-1 text-sm text-muted-foreground">{@description}</p>
+  ## Kit components
+  #
+  # `button/1`, `input/1`, `textarea/1`, `label/1`, `badge/1`, the `form_*` and
+  # `table*` components below take SaladUI's attributes (variant, size, field,
+  # class …) so existing callers keep working, and render the kit's markup.
+
+  @doc """
+  A button, or a link styled as one when given `href`, `navigate` or `patch`.
+
+  `variant` accepts SaladUI's names and the kit's: `default`/`primary` (brand),
+  `outline`/`secondary` (plain), `ghost`, `destructive`/`danger`, `dark`,
+  `success` and `link`. `size` is `default`, `sm`, `xs`, `icon`, `lg` or `xl`.
+
+      <.button>Save</.button>
+      <.button variant="outline" size="sm" navigate={~p"/invoices"}>Back</.button>
+  """
+  attr :type, :string, default: nil
+  attr :class, :any, default: nil
+  attr :variant, :string, default: "default"
+  attr :size, :string, default: "default"
+
+  attr :rest, :global,
+    include: ~w(href navigate patch method download replace disabled form name value)
+
+  slot :inner_block, required: true
+
+  def button(assigns) do
+    assigns =
+      assign(assigns, :classes, [
+        assigns.variant != "link" && "btn",
+        button_variant(assigns.variant),
+        button_size(assigns.size),
+        assigns.class
+      ])
+
+    if assigns.rest[:href] || assigns.rest[:navigate] || assigns.rest[:patch] do
+      ~H"""
+      <.link class={@classes} {@rest}>{render_slot(@inner_block)}</.link>
+      """
+    else
+      ~H"""
+      <button type={@type} class={@classes} {@rest}>{render_slot(@inner_block)}</button>
+      """
+    end
+  end
+
+  defp button_variant(variant) when variant in ~w(default primary), do: "btn-primary"
+  defp button_variant(variant) when variant in ~w(destructive danger), do: "btn-danger"
+  defp button_variant("ghost"), do: "btn-ghost"
+  defp button_variant("dark"), do: "btn-dark"
+  defp button_variant("success"), do: "btn-success"
+  defp button_variant("link"), do: "link"
+  defp button_variant(_outline_or_secondary), do: nil
+
+  defp button_size("sm"), do: "btn-sm"
+  defp button_size("xs"), do: "btn-xs"
+  defp button_size("icon"), do: "btn-icon"
+  defp button_size(_default), do: nil
+
+  @doc """
+  A bare input (`.input`), with SaladUI's API: pass `field` for a form field,
+  or `name`/`value`. Labels and errors come from the surrounding
+  `form_item`/`form_label`/`form_message`, or use `field_row/1`.
+  """
+  attr :id, :any, default: nil
+  attr :name, :any, default: nil
+  attr :value, :any
+  attr :type, :string, default: "text"
+  attr :"default-value", :any
+  attr :field, Phoenix.HTML.FormField
+  attr :class, :any, default: nil
+
+  attr :rest, :global,
+    include: ~w(accept autocomplete capture cols disabled form list max maxlength min minlength
+                multiple pattern placeholder readonly required rows size step)
+
+  def input(assigns) do
+    assigns = assigns |> prepare_field() |> assign(:invalid?, field_invalid?(assigns[:field]))
+
+    ~H"""
+    <input
+      type={@type}
+      id={@id}
+      name={@name}
+      value={Phoenix.HTML.Form.normalize_value(@type, @value)}
+      class={[@type not in ~w(checkbox radio) && "input w-full", @invalid? && "is-invalid", @class]}
+      {@rest}
+    />
+    """
+  end
+
+  @doc "A multi-line input (`.textarea`), with SaladUI's API."
+  attr :id, :any, default: nil
+  attr :name, :any, default: nil
+  attr :value, :any
+  attr :field, Phoenix.HTML.FormField
+  attr :class, :any, default: nil
+  attr :rest, :global, include: ~w(disabled form rows cols placeholder maxlength readonly required)
+
+  def textarea(assigns) do
+    assigns = assigns |> prepare_field() |> assign(:invalid?, field_invalid?(assigns[:field]))
+
+    ~H"""
+    <textarea
+      id={@id}
+      name={@name}
+      class={["textarea w-full", @invalid? && "is-invalid", @class]}
+      {@rest}
+    >{Phoenix.HTML.Form.normalize_value("textarea", @value)}</textarea>
+    """
+  end
+
+  # SaladUI's field handling: a form field supplies id, name and value unless
+  # the caller gave them.
+  defp prepare_field(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
+    assigns
+    |> assign(:id, assigns.id || field.id)
+    |> assign(:name, assigns.name || field.name)
+    |> assign_new(:value, fn -> field.value end)
+  end
+
+  defp prepare_field(assigns) do
+    assign_new(assigns, :value, fn -> assigns[:"default-value"] end)
+  end
+
+  defp field_invalid?(%Phoenix.HTML.FormField{} = field),
+    do: Phoenix.Component.used_input?(field) and field.errors != []
+
+  defp field_invalid?(_field), do: false
+
+  @doc "A field label (`.field-label`)."
+  attr :class, :any, default: nil
+  attr :rest, :global, include: ~w(for form)
+  slot :inner_block, required: true
+
+  def label(assigns) do
+    ~H"""
+    <label class={["field-label", @class]} {@rest}>{render_slot(@inner_block)}</label>
+    """
+  end
+
+  @doc "One form field: wraps a label, control and message (`.field`)."
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def form_item(assigns) do
+    ~H"""
+    <div class={["field", @class]} {@rest}>{render_slot(@inner_block)}</div>
+    """
+  end
+
+  @doc "A form field's label; turns red when the field has errors."
+  attr :class, :any, default: nil
+  attr :field, Phoenix.HTML.FormField, default: nil
+  attr :for, :string, default: nil
+  attr :error, :boolean, default: false
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def form_label(assigns) do
+    assigns = assign(assigns, :error, assigns.error || field_invalid?(assigns.field))
+
+    ~H"""
+    <label
+      for={(@field && @field.id) || @for}
+      class={["field-label", @error && "text-neg", @class]}
+      {@rest}
+    >
+      {render_slot(@inner_block)}
+    </label>
+    """
+  end
+
+  @doc "Wraps a form control. Renders its content as is."
+  slot :inner_block, required: true
+
+  def form_control(assigns) do
+    ~H"""
+    {render_slot(@inner_block)}
+    """
+  end
+
+  @doc "A hint under a field (`.field-hint`)."
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def form_description(assigns) do
+    ~H"""
+    <p class={["field-hint", @class]} {@rest}>{render_slot(@inner_block)}</p>
+    """
+  end
+
+  @doc """
+  A field's first error (`.field-error`), from `field` or `errors`, or a
+  message given as the inner block.
+  """
+  attr :field, Phoenix.HTML.FormField, default: nil
+  attr :errors, :any, default: []
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block
+
+  def form_message(assigns) do
+    field_errors =
+      case assigns.field do
+        %Phoenix.HTML.FormField{} = field ->
+          if field_invalid?(field), do: Enum.map(field.errors, &translate_error/1), else: []
+
+        _ ->
+          []
+      end
+
+    assigns = assign(assigns, :message, List.first(assigns.errors) || List.first(field_errors))
+
+    ~H"""
+    <p :if={(msg = render_slot(@inner_block)) || @message} class={["field-error", @class]} {@rest}>
+      <.icon name="hero-exclamation-circle-mini" class="size-4" />{msg || @message}
+    </p>
+    """
+  end
+
+  @doc """
+  A small label (`.tag`), with SaladUI's badge variants: `default` (brand
+  tint), `secondary` (gray), `destructive` (red), `outline`. Pass `color` for
+  any kit tag colour instead.
+  """
+  attr :variant, :string, default: "default"
+  attr :color, :string, default: nil
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def badge(assigns) do
+    color =
+      assigns.color ||
+        case assigns.variant do
+          "secondary" -> "gray"
+          "destructive" -> "red"
+          "outline" -> "outline"
+          _default -> "orange"
+        end
+
+    assigns = assign(assigns, :tag_color, color)
+
+    ~H"""
+    <span class={["tag", "tag-#{@tag_color}", @class]} {@rest}>{render_slot(@inner_block)}</span>
+    """
+  end
+
+  @doc """
+  A soft coloured label, e.g. a status.
+
+      <.tag color="green" dot>Paid</.tag>
+  """
+  attr :color, :string, default: "gray"
+  attr :dot, :boolean, default: false
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def tag(assigns) do
+    ~H"""
+    <span class={["tag", "tag-#{@color}", @class]} {@rest}>
+      <span :if={@dot} class="dot"></span>{render_slot(@inner_block)}
+    </span>
+    """
+  end
+
+  @doc """
+  A letter avatar whose colour comes from the name, so the same record always
+  gets the same colour. For people with a photo, use `user_avatar/1`.
+  """
+  attr :name, :string, required: true
+  attr :round, :boolean, default: false
+  attr :size, :string, default: nil, values: [nil, "lg", "xl"]
+  attr :class, :any, default: nil
+
+  def avatar(assigns) do
+    name = to_string(assigns.name)
+
+    assigns =
+      assign(assigns,
+        letter: name |> String.trim() |> String.first() |> Kernel.||("?") |> String.upcase(),
+        color: "avatar-c#{:erlang.phash2(name, 8)}"
+      )
+
+    ~H"""
+    <span
+      class={["avatar", @color, @round && "avatar-round", @size && "avatar-#{@size}", @class]}
+      aria-hidden="true"
+    >
+      {@letter}
+    </span>
+    """
+  end
+
+  @doc "A record name with its avatar, as in a table's first column."
+  attr :name, :string, required: true
+  attr :round, :boolean, default: false
+  attr :class, :any, default: nil
+
+  def chip(assigns) do
+    ~H"""
+    <span class={["chip", @class]}>
+      <.avatar name={@name} round={@round} />
+      <span>{@name}</span>
+    </span>
+    """
+  end
+
+  @doc """
+  A table header label with a leading icon.
+
+      <th><.th icon="hero-calendar">Date</.th></th>
+  """
+  attr :icon, :string, default: nil
+  slot :inner_block, required: true
+
+  def th(assigns) do
+    ~H"""
+    <span class="th"><.icon :if={@icon} name={@icon} />{render_slot(@inner_block)}</span>
+    """
+  end
+
+  @doc "A table (`.dt`) in a scrolling wrapper, with SaladUI's table API."
+  attr :id, :string, default: nil
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def table(assigns) do
+    ~H"""
+    <div class="dt-wrap">
+      <table id={@id} class={["dt", @class]} {@rest}>{render_slot(@inner_block)}</table>
+    </div>
+    """
+  end
+
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def table_header(assigns) do
+    ~H"""
+    <thead class={@class} {@rest}>{render_slot(@inner_block)}</thead>
+    """
+  end
+
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def table_body(assigns) do
+    ~H"""
+    <tbody class={@class} {@rest}>{render_slot(@inner_block)}</tbody>
+    """
+  end
+
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def table_footer(assigns) do
+    ~H"""
+    <tfoot class={@class} {@rest}>{render_slot(@inner_block)}</tfoot>
+    """
+  end
+
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def table_row(assigns) do
+    ~H"""
+    <tr class={@class} {@rest}>{render_slot(@inner_block)}</tr>
+    """
+  end
+
+  @doc "A header cell; `text-right` in `class` makes it a right-aligned number column."
+  attr :class, :any, default: nil
+  attr :scope, :string, default: "col"
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def table_head(assigns) do
+    ~H"""
+    <th scope={@scope} class={[numeric_class?(@class) && "num", @class]} {@rest}>
+      <span class="th">{render_slot(@inner_block)}</span>
+    </th>
+    """
+  end
+
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def table_cell(assigns) do
+    ~H"""
+    <td class={[numeric_class?(@class) && "num", @class]} {@rest}>{render_slot(@inner_block)}</td>
+    """
+  end
+
+  # Right-aligned cells hold amounts; the kit's `.num` gives them tabular
+  # figures and keeps them on one line.
+  defp numeric_class?(class) when is_binary(class), do: String.contains?(class, "text-right")
+  defp numeric_class?(_class), do: false
+
+  @doc """
+  A button that opens a small popover menu. Closes on outside click.
+  """
+  attr :id, :string, required: true
+  attr :align, :string, default: "right", values: ~w(left right full)
+  attr :class, :any, default: nil
+  attr :menu_class, :any, default: nil
+
+  slot :trigger, required: true do
+    attr :class, :any
+    attr :disabled, :boolean
+    attr :label, :string
+  end
+
+  slot :inner_block, required: true
+
+  def dropdown(assigns) do
+    assigns = assign(assigns, :trig, List.first(assigns.trigger))
+
+    ~H"""
+    <div class={["dropdown", @class]} id={@id}>
+      <button
+        type="button"
+        id={"#{@id}-trigger"}
+        class={@trig[:class] || "btn"}
+        disabled={@trig[:disabled]}
+        aria-label={@trig[:label]}
+        aria-haspopup="menu"
+        phx-click={JS.toggle(to: "##{@id}-menu", display: "block")}
+      >
+        {render_slot(@trigger)}
+      </button>
+      <div
+        id={"#{@id}-menu"}
+        class={["menu-pop", "align-#{@align}", @align == "full" && "full", @menu_class]}
+        style="display: none"
+        role="menu"
+        phx-click-away={JS.hide(to: "##{@id}-menu")}
+      >
+        {render_slot(@inner_block)}
+      </div>
+    </div>
+    """
+  end
+
+  @doc """
+  A server-controlled modal: render it with `:if` and close it via `on_close`.
+
+  By default a right-hand side panel (record/form editing); `variant="dialog"`
+  for a centred dialog, `wide` for a larger panel.
+  """
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :on_close, :string, default: "close_modal"
+  attr :variant, :string, default: "panel", values: ~w(panel dialog)
+  attr :wide, :boolean, default: false
+  attr :icon, :string, default: nil
+  attr :class, :any, default: nil
+  slot :inner_block, required: true
+
+  def modal(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class={["modal", @variant == "dialog" && "is-dialog", @wide && "is-wide"]}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={"#{@id}-title"}
+      phx-window-keydown={@on_close}
+      phx-key="escape"
+    >
+      <div class="modal-backdrop" phx-click={@on_close}></div>
+      <div class={["modal-panel", @class]}>
+        <div class="modal-head">
+          <.icon :if={@icon} name={@icon} class="size-4 text-ink-3" />
+          <h3 id={"#{@id}-title"}>{@title}</h3>
+          <button type="button" class="btn btn-icon" phx-click={@on_close} aria-label="Close">
+            <.icon name="hero-x-mark" class="size-4" />
+          </button>
+        </div>
+        <div class="modal-body">
+          {render_slot(@inner_block)}
+        </div>
+      </div>
     </div>
     """
   end
