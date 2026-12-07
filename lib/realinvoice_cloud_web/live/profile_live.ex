@@ -210,15 +210,11 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
             </.button>
           </.link>
 
-          <.dropdown_menu id="profile-menu">
-            <.dropdown_menu_trigger
-              class="flex size-9 items-center justify-center rounded-full border border-border transition-colors hover:bg-accent"
-              aria-label="More profile actions"
-            >
-              <.icon name="hero-ellipsis-horizontal" class="size-5" />
-            </.dropdown_menu_trigger>
+          <.dropdown id="profile-menu" menu_class="w-56">
+            <:trigger class="btn btn-sm" label="More profile actions">
+              <.icon name="hero-ellipsis-horizontal" />
+            </:trigger>
 
-            <.dropdown_menu_content align="end" class="w-56">
               <Layouts.menu_link patch={~p"/profile/edit"} icon="hero-pencil-square">
                 Edit profile
               </Layouts.menu_link>
@@ -239,12 +235,11 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
               >
                 Remove photo
               </Layouts.menu_link>
-              <.dropdown_menu_separator />
+              <div class="menu-sep"></div>
               <Layouts.menu_link navigate={~p"/settings?tab=account"} icon="hero-key">
                 Account &amp; security
               </Layouts.menu_link>
-            </.dropdown_menu_content>
-          </.dropdown_menu>
+          </.dropdown>
         </div>
       </header>
 

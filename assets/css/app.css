@@ -291,30 +291,6 @@
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
-/* ---------------------------------------------------------------------------
-   Compact data tables.
-   SaladUI's table is sized for a marketing page (48px headers, 16px cell
-   padding). The back office is read in long lists, so every table inside the
-   app shell runs at ~40px rows instead. Unlayered on purpose: it outranks the
-   layered `h-12` / `p-4` utilities on every call site without touching them.
-   The printable invoice document (.invoice-lines) keeps its own spacing.
-   --------------------------------------------------------------------------- */
-.app-main table:not(.invoice-lines) th {
-  height: 2.25rem;
-  padding-inline: 0.75rem;
-  white-space: nowrap;
-}
-
-.app-main table:not(.invoice-lines) td {
-  padding: 0.375rem 0.75rem;
-  line-height: 1.35;
-}
-
-.app-main table:not(.invoice-lines) td [data-slot="badge"],
-.app-main table:not(.invoice-lines) td .rounded-full.border {
-  padding-block: 0;
-}
-
 /* Live indicator on the dashboard. */
 @keyframes live-pulse {
   0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--chart-3) 55%, transparent); }

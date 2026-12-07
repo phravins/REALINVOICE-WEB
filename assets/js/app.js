@@ -1,18 +1,17 @@
 import "phoenix_html"
 import "./confirm_dialog"
-import {SidebarState} from "./sidebar_state"
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/realinvoice_cloud"
 import topbar from "../vendor/topbar"
-import SaladUI from "salad_ui"
-import "salad_ui/components/dropdown_menu"
 
-const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
+// Printed documents load this bundle without a CSRF meta tag (they hold no
+// LiveView), so the lookup must not throw there.
+const csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, SaladUI: SaladUI.SaladUIHook, SidebarState},
+  hooks: {...colocatedHooks},
 })
 
 topbar.config({barColors: {0: "#c1571f"}, shadowColor: "rgba(0, 0, 0, .3)"})
