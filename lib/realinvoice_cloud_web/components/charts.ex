@@ -110,8 +110,9 @@ defmodule RealinvoiceCloudWeb.Charts do
                 style={"height: #{pct(max(to_f(point.net), 0.0), @axis_max)}%"}
               /> <%!-- tooltip --%>
               <div class={[
-                "pointer-events-none absolute bottom-full z-10 mb-1 hidden w-max rounded-md border border-border",
-                "bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md group-hover:block",
+                "pointer-events-none absolute bottom-full z-10 mb-1 hidden w-max rounded-[var(--ta-radius-md)]",
+                "border border-line bg-surface px-2.5 py-1.5 text-xs text-ink shadow-[var(--shadow-pop)]",
+                "group-hover:block",
                 tooltip_side(point, @points)
               ]}>
                 <p class="font-medium">{date(point.date)}</p>
