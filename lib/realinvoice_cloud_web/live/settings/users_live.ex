@@ -99,7 +99,7 @@ defmodule RealinvoiceCloudWeb.Settings.UsersLive do
           title="People"
           description="Who can sign in to the back office, and what each may do."
         />
-        <div class="overflow-x-auto rounded-lg border border-border">
+        <div class="card overflow-hidden">
           <.table id="users">
             <.table_header>
               <.table_row>

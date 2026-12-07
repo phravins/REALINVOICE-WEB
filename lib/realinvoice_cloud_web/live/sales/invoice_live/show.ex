@@ -101,7 +101,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Show do
 
         <p
           :if={@invoice.posted_after_lock}
-          class="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground"
+          class="callout block"
         >
           This desk invoice arrived after its period was locked. Check it with your accountant.
         </p>
@@ -136,7 +136,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Show do
         <section
           :if={@invoice.status == "issued" and !@credited? and can?(@current_scope, :cancel_invoice)}
           id="cancel-invoice"
-          class="rounded-lg border border-border p-4"
+          class="card p-4"
         >
           <.section_heading
             title="Cancel this invoice"

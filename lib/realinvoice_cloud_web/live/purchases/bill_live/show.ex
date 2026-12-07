@@ -141,25 +141,25 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
         </div>
 
         <div class="grid gap-3 sm:grid-cols-4">
-          <div class="rounded-lg border border-border p-3">
+          <div class="card p-3">
             <p class="text-xs text-tertiary-foreground">Bill total</p><p class="text-base font-semibold tabular-nums">
               {money(@bill.grand_total)}
             </p>
           </div>
 
-          <div class="rounded-lg border border-border p-3">
+          <div class="card p-3">
             <p class="text-xs text-tertiary-foreground">GST</p><p class="text-base font-semibold tabular-nums">
               {money(@bill.cgst |> Decimal.add(@bill.sgst) |> Decimal.add(@bill.igst))}
             </p>
           </div>
 
-          <div class="rounded-lg border border-border p-3">
+          <div class="card p-3">
             <p class="text-xs text-tertiary-foreground">Paid</p><p class="text-base font-semibold tabular-nums">
               {money(@bill.paid_total)}
             </p>
           </div>
 
-          <div class="rounded-lg border border-border p-3">
+          <div class="card p-3">
             <p class="text-xs text-tertiary-foreground">Still to pay</p><p
               id="bill-outstanding"
               class="text-base font-semibold tabular-nums"
@@ -213,7 +213,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
           />
           <ul
             :if={@bill.attachments != []}
-            class="mb-4 divide-y divide-border rounded-lg border border-border"
+            class="mb-4 card divide-y divide-line"
           >
             <li
               :for={a <- @bill.attachments}
@@ -289,7 +289,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Show do
 
         <section
           :if={@bill.status == "open" and @payments == [] and can?(@current_scope, :manage_purchases)}
-          class="rounded-lg border border-border p-4"
+          class="card p-4"
         >
           <.section_heading
             title="Cancel this bill"

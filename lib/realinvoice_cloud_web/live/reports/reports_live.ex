@@ -99,7 +99,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
       <%= if @tab in ["receivables", "payables"] do %>
         <div class="space-y-3">
           <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div class="rounded-lg border border-border p-3 lg:col-span-1">
+            <div class="card p-3 lg:col-span-1">
               <p class="text-xs text-tertiary-foreground">
                 {if @tab == "receivables", do: "Money pending", else: "Vendors to pay"}
               </p>
@@ -109,7 +109,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
               </p>
             </div>
 
-            <div :for={{key, label} <- Ageing.buckets()} class="rounded-lg border border-border p-3">
+            <div :for={{key, label} <- Ageing.buckets()} class="card p-3">
               <p class="text-xs text-tertiary-foreground">{label}</p>
 
               <p class={[
@@ -189,7 +189,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
           </form>
 
           <%= if can?(@current_scope, :export) do %>
-            <ul class="divide-y divide-border rounded-lg border border-border">
+            <ul class="card divide-y divide-line">
               <li
                 :for={{key, label} <- Registers.registers()}
                 class="flex items-center justify-between px-4 py-2.5 text-sm"

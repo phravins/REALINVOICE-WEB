@@ -100,7 +100,7 @@ defmodule RealinvoiceCloudWeb.Settings.PeriodsLive do
           title="Financial years"
           description="April to March. Close a year once its GST returns are filed."
         />
-        <div class="overflow-x-auto rounded-lg border border-border">
+        <div class="card overflow-hidden">
           <.table id="financial-years">
             <.table_header>
               <.table_row>

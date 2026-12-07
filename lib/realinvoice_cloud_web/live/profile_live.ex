@@ -139,7 +139,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} active={:profile} title="Profile">
       <%!-- The banner runs edge to edge of the content area, under the top bar. --%>
-      <div class="-mx-4 -mt-8 sm:-mx-8">
+      <div class="-mx-4 -mt-4">
         <div
           id="profile-banner"
           class="relative h-40 overflow-hidden bg-muted sm:h-56 dark:brightness-90"
@@ -450,7 +450,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
 
   defp stat(assigns) do
     ~H"""
-    <div class="rounded-lg border border-border p-4">
+    <div class="card p-4">
       <p class="text-2xs font-semibold tracking-wider text-faint-foreground uppercase">{@label}</p>
 
       <p class="mt-1.5 text-lg font-semibold tabular-nums">{@value}</p>

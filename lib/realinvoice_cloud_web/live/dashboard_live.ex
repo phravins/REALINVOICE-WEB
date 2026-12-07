@@ -111,7 +111,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
     >
       <div :if={@any_invoices?} class="space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <nav id="range-tabs" aria-label="Period" class="seg">
+          <nav id="range-tabs" aria-label="Period" class="seg max-w-full overflow-x-auto">
             <.link
               :for={{key, _range, label} <- @ranges}
               id={"range-#{key}"}
@@ -131,7 +131,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
         </div>
 
         <section id="owner-summary" aria-label="Your business at a glance">
-          <div class="stats sm:grid-cols-2 xl:grid-cols-4">
+          <div class="stats grid-cols-2 xl:grid-cols-4">
             <.question
               id="q-billed"
               icon="hero-document-text"
@@ -433,7 +433,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
 
   defp panel(assigns) do
     ~H"""
-    <section class="card">
+    <section class="card min-w-0">
       <header class="card-head flex-col items-start justify-center gap-0 py-2">
         <h2>{@title}</h2>
         <p :if={@description} class="text-xs font-normal text-ink-3">{@description}</p>

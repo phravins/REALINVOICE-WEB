@@ -102,7 +102,7 @@ defmodule RealinvoiceCloudWeb.Settings.AuditLive do
         </div>
       </form>
 
-      <div :if={@events != []} class="overflow-x-auto rounded-lg border border-border">
+      <div :if={@events != []} class="card overflow-hidden">
         <.table id="audit-events">
           <.table_header>
             <.table_row>
