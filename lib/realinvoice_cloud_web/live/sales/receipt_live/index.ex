@@ -56,6 +56,7 @@ defmodule RealinvoiceCloudWeb.Sales.ReceiptLive.Index do
       active={:receipts}
       title="Receipts"
       subtitle="Money in — received from customers against sales invoices"
+      flush
     >
       <:actions>
         <.link :if={can?(@current_scope, :manage_receipts)} navigate={~p"/receipts/new"}>
@@ -63,8 +64,8 @@ defmodule RealinvoiceCloudWeb.Sales.ReceiptLive.Index do
         </.link>
       </:actions>
 
-      <div class="space-y-3">
-        <.money_flow_note id="receipts-intro" direction="in">
+      <div>
+        <.money_flow_note id="receipts-intro" class="m-2" direction="in">
           <span class="font-medium text-foreground">Money in.</span>
           Record money a <strong class="font-medium text-foreground">customer paid you</strong>
           against their sales invoices — a cheque, NEFT/RTGS, UPI or cash collected after a credit
@@ -79,11 +80,21 @@ defmodule RealinvoiceCloudWeb.Sales.ReceiptLive.Index do
           </.link>
         </.money_flow_note>
 
-        <form id="receipt-filters" phx-change="filter" phx-submit="filter" class="max-w-md">
-          <.input name="q" value={@q} placeholder="Customer or receipt number" phx-debounce="300" />
+        <form id="receipt-filters" phx-change="filter" phx-submit="filter" class="viewbar-row">
+          <label class="search min-w-48 max-w-md flex-1">
+            <.icon name="hero-magnifying-glass" />
+            <.input
+              name="q"
+              value={@q}
+              placeholder="Customer or receipt number"
+              aria-label="Search"
+              class="input-sm"
+              phx-debounce="300"
+            />
+          </label>
         </form>
 
-        <p class="text-sm text-muted-foreground">
+        <p class="viewbar tnum text-ink-2">
           {length(@receipts)} {if length(@receipts) == 1, do: "receipt", else: "receipts"} ·
           <span class="font-medium text-foreground">Money received {money(@total)}</span>
         </p>

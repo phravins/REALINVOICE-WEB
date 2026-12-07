@@ -107,13 +107,13 @@ defmodule RealinvoiceCloudWeb.Settings.AuditLive do
           <.table_header>
             <.table_row>
               <.sno_head />
-              <.table_head>When</.table_head>
+              <.table_head icon="hero-clock">When</.table_head>
 
-              <.table_head>Who</.table_head>
+              <.table_head icon="hero-user">Who</.table_head>
 
-              <.table_head>What</.table_head>
+              <.table_head icon="hero-bolt">What</.table_head>
 
-              <.table_head>From</.table_head>
+              <.table_head icon="hero-globe-alt">From</.table_head>
             </.table_row>
           </.table_header>
 

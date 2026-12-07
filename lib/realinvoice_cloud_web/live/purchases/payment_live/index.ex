@@ -56,6 +56,7 @@ defmodule RealinvoiceCloudWeb.Purchases.PaymentLive.Index do
       active={:payments}
       title="Vendor payments"
       subtitle="Money out — paid to vendors against purchase bills"
+      flush
     >
       <:actions>
         <.link :if={can?(@current_scope, :manage_purchases)} navigate={~p"/payments/new"}>
@@ -63,8 +64,8 @@ defmodule RealinvoiceCloudWeb.Purchases.PaymentLive.Index do
         </.link>
       </:actions>
 
-      <div class="space-y-3">
-        <.money_flow_note id="payments-intro" direction="out">
+      <div>
+        <.money_flow_note id="payments-intro" class="m-2" direction="out">
           <span class="font-medium text-foreground">Money out.</span>
           Record money <strong class="font-medium text-foreground">you paid a vendor</strong>
           against their purchase bills — stock, rent, services, utilities. Any TDS you deduct
@@ -79,11 +80,21 @@ defmodule RealinvoiceCloudWeb.Purchases.PaymentLive.Index do
           </.link>
         </.money_flow_note>
 
-        <form id="payment-filters" phx-change="filter" phx-submit="filter" class="max-w-md">
-          <.input name="q" value={@q} placeholder="Vendor or payment number" phx-debounce="300" />
+        <form id="payment-filters" phx-change="filter" phx-submit="filter" class="viewbar-row">
+          <label class="search min-w-48 max-w-md flex-1">
+            <.icon name="hero-magnifying-glass" />
+            <.input
+              name="q"
+              value={@q}
+              placeholder="Vendor or payment number"
+              aria-label="Search"
+              class="input-sm"
+              phx-debounce="300"
+            />
+          </label>
         </form>
 
-        <p class="text-sm text-muted-foreground">
+        <p class="viewbar tnum text-ink-2">
           {length(@payments)} {if length(@payments) == 1, do: "payment", else: "payments"} ·
           <span class="font-medium text-foreground">Money paid {money(@total)}</span>
         </p>

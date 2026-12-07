@@ -104,6 +104,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   attr :flash, :map, default: %{}, doc: "the map of flash messages to display"
   attr :title, :string, default: nil
   attr :kind, :atom, values: [:info, :error], doc: "used for styling and flash lookup"
+
   attr :placement, :string,
     values: ~w(bottom top),
     default: "bottom",
@@ -147,6 +148,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   """
   attr :id, :string, required: true
   attr :direction, :string, values: ~w(in out), required: true
+  attr :class, :any, default: nil
   slot :inner_block, required: true
 
   def money_flow_note(assigns) do
@@ -155,6 +157,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       id={@id}
       class={[
         "callout border-l-4 text-ink-2",
+        @class,
         @direction == "in" && "border-l-chart-3",
         @direction == "out" && "border-l-chart-1"
       ]}
@@ -223,6 +226,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   slot :col, required: true do
     attr :label, :string
+    attr :icon, :string, doc: "defaults to `header_icon/1` of the label"
     attr :align, :string
     attr :class, :string
   end
@@ -238,7 +242,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
           <tr>
             <.sno_head :if={@serial} />
             <th :for={col <- @col} class={col[:align] == "right" && "num"}>
-              <span class="th">{col[:label]}</span>
+              <.th icon={col[:icon] || header_icon(col[:label])}>{col[:label]}</.th>
             </th>
             <th :if={@action != []} class="cell-actions"><span class="sr-only">Actions</span></th>
           </tr>
@@ -646,7 +650,12 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       id={@id}
       name={@name}
       value={Phoenix.HTML.Form.normalize_value(@type, @value)}
-      class={[@type not in ~w(checkbox radio) && "input w-full", @invalid? && "is-invalid", @class]}
+      class={[
+        @type not in ~w(checkbox radio) && "input",
+        @type not in ~w(checkbox radio) && !width_class?(@class) && "w-full",
+        @invalid? && "is-invalid",
+        @class
+      ]}
       {@rest}
     />
     """
@@ -658,7 +667,9 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   attr :value, :any
   attr :field, Phoenix.HTML.FormField
   attr :class, :any, default: nil
-  attr :rest, :global, include: ~w(disabled form rows cols placeholder maxlength readonly required)
+
+  attr :rest, :global,
+    include: ~w(disabled form rows cols placeholder maxlength readonly required)
 
   def textarea(assigns) do
     assigns = assigns |> prepare_field() |> assign(:invalid?, field_invalid?(assigns[:field]))
@@ -672,6 +683,14 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
     >{Phoenix.HTML.Form.normalize_value("textarea", @value)}</textarea>
     """
   end
+
+  # A caller's own width (`w-36`, `min-w-40`…) replaces the default full width:
+  # both are width utilities, and Tailwind would otherwise pick one by its own
+  # ordering, not the caller's intent.
+  defp width_class?(class) when is_binary(class),
+    do: class |> String.split() |> Enum.any?(&String.match?(&1, ~r/^(min-|max-)?w-/))
+
+  defp width_class?(_class), do: false
 
   # SaladUI's field handling: a form field supplies id, name and value unless
   # the caller gave them.
@@ -941,8 +960,12 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
     """
   end
 
-  @doc "A header cell; `text-right` in `class` makes it a right-aligned number column."
+  @doc """
+  A header cell with an optional leading `icon`; `text-right` in `class` makes
+  it a right-aligned number column.
+  """
   attr :class, :any, default: nil
+  attr :icon, :string, default: nil
   attr :scope, :string, default: "col"
   attr :rest, :global
   slot :inner_block, required: true
@@ -950,10 +973,50 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
   def table_head(assigns) do
     ~H"""
     <th scope={@scope} class={[numeric_class?(@class) && "num", @class]} {@rest}>
-      <span class="th">{render_slot(@inner_block)}</span>
+      <.th icon={@icon}>{render_slot(@inner_block)}</.th>
     </th>
     """
   end
+
+  @header_icons %{
+    "amount" => "hero-currency-rupee",
+    "balance" => "hero-scale",
+    "bill no" => "hero-hashtag",
+    "category" => "hero-tag",
+    "code" => "hero-hashtag",
+    "customer" => "hero-user",
+    "date" => "hero-calendar",
+    "description" => "hero-bars-3-bottom-left",
+    "due" => "hero-clock",
+    "email" => "hero-envelope",
+    "gst" => "hero-receipt-percent",
+    "gstin" => "hero-identification",
+    "hsn/sac" => "hero-qr-code",
+    "invoice no" => "hero-hashtag",
+    "mobile" => "hero-phone",
+    "mode" => "hero-credit-card",
+    "name" => "hero-user",
+    "node" => "hero-computer-desktop",
+    "number" => "hero-hashtag",
+    "owed" => "hero-scale",
+    "place of supply" => "hero-map-pin",
+    "rate" => "hero-currency-rupee",
+    "status" => "hero-check-circle",
+    "tax" => "hero-receipt-percent",
+    "total" => "hero-currency-rupee",
+    "vendor" => "hero-building-storefront",
+    "when" => "hero-clock",
+    "who" => "hero-user"
+  }
+
+  @doc """
+  The icon a column header gets from its label (`"Date"` → a calendar), so
+  registers share one vocabulary of header icons. `nil` for labels not listed.
+  """
+  def header_icon(label) when is_binary(label),
+    do: Map.get(@header_icons, label |> String.trim() |> String.downcase())
+
+  def header_icon(_label), do: nil
 
   attr :class, :any, default: nil
   attr :rest, :global

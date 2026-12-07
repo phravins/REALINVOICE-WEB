@@ -215,30 +215,30 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
               <.icon name="hero-ellipsis-horizontal" />
             </:trigger>
 
-              <Layouts.menu_link patch={~p"/profile/edit"} icon="hero-pencil-square">
-                Edit profile
-              </Layouts.menu_link>
+            <Layouts.menu_link patch={~p"/profile/edit"} icon="hero-pencil-square">
+              Edit profile
+            </Layouts.menu_link>
 
-              <Layouts.menu_link
-                id="shuffle-banner"
-                phx-click="shuffle_banner"
-                icon="hero-arrow-path"
-              >
-                Shuffle banner
-              </Layouts.menu_link>
+            <Layouts.menu_link
+              id="shuffle-banner"
+              phx-click="shuffle_banner"
+              icon="hero-arrow-path"
+            >
+              Shuffle banner
+            </Layouts.menu_link>
 
-              <Layouts.menu_link
-                :if={@user.avatar_path}
-                id="remove-photo"
-                phx-click="remove_photo"
-                icon="hero-trash"
-              >
-                Remove photo
-              </Layouts.menu_link>
-              <div class="menu-sep"></div>
-              <Layouts.menu_link navigate={~p"/settings?tab=account"} icon="hero-key">
-                Account &amp; security
-              </Layouts.menu_link>
+            <Layouts.menu_link
+              :if={@user.avatar_path}
+              id="remove-photo"
+              phx-click="remove_photo"
+              icon="hero-trash"
+            >
+              Remove photo
+            </Layouts.menu_link>
+            <div class="menu-sep"></div>
+            <Layouts.menu_link navigate={~p"/settings?tab=account"} icon="hero-key">
+              Account &amp; security
+            </Layouts.menu_link>
           </.dropdown>
         </div>
       </header>

@@ -60,6 +60,7 @@ defmodule RealinvoiceCloudWeb.Purchases.VendorLive.Index do
       active={:vendors}
       title="Vendors"
       subtitle="Who the business buys from, and what is still owed"
+      flush
     >
       <:actions>
         <.link :if={can?(@current_scope, :manage_purchases)} navigate={~p"/vendors/new"}>
@@ -67,9 +68,19 @@ defmodule RealinvoiceCloudWeb.Purchases.VendorLive.Index do
         </.link>
       </:actions>
 
-      <div class="space-y-3">
-        <form id="vendor-filters" phx-change="filter" phx-submit="filter" class="max-w-md">
-          <.input name="q" value={@q} placeholder="Name, GSTIN or phone" phx-debounce="300" />
+      <div>
+        <form id="vendor-filters" phx-change="filter" phx-submit="filter" class="viewbar-row">
+          <label class="search min-w-48 max-w-md flex-1">
+            <.icon name="hero-magnifying-glass" />
+            <.input
+              name="q"
+              value={@q}
+              placeholder="Name, GSTIN or phone"
+              aria-label="Search"
+              class="input-sm"
+              phx-debounce="300"
+            />
+          </label>
         </form>
 
         <.record_table

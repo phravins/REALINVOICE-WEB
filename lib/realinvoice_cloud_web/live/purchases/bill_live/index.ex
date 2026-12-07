@@ -59,6 +59,7 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Index do
       active={:bills}
       title="Purchase bills"
       subtitle="Bills received from vendors"
+      flush
     >
       <:actions>
         <.link :if={can?(@current_scope, :manage_purchases)} navigate={~p"/bills/new"}>
@@ -66,12 +67,12 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Index do
         </.link>
       </:actions>
 
-      <div class="space-y-3">
+      <div>
         <form
           id="bill-filters"
           phx-change="filter"
           phx-submit="filter"
-          class="flex flex-wrap items-end gap-3"
+          class="viewbar-row"
         >
           <input
             :if={@filters["vendor_id"]}
@@ -79,42 +80,54 @@ defmodule RealinvoiceCloudWeb.Purchases.BillLive.Index do
             name="vendor_id"
             value={@filters["vendor_id"]}
           />
-          <div class="min-w-56 flex-1 space-y-1.5">
-            <.label for="bill-q">Search</.label>
-
+          <label class="search min-w-48 flex-1">
+            <.icon name="hero-magnifying-glass" />
             <.input
+              aria-label="Search"
+              class="input-sm"
               id="bill-q"
               name="q"
               value={@filters["q"]}
               placeholder="Vendor, bill or reference number"
               phx-debounce="300"
             />
-          </div>
+          </label>
 
-          <div class="space-y-1.5">
-            <.label for="bill-from">From</.label>
-            <.input id="bill-from" type="date" name="from" value={@filters["from"]} />
-          </div>
+          <.input
+            aria-label="From"
+            class="input-sm w-36"
+            id="bill-from"
+            type="date"
+            name="from"
+            value={@filters["from"]}
+          />
 
-          <div class="space-y-1.5">
-            <.label for="bill-to">To</.label>
-            <.input id="bill-to" type="date" name="to" value={@filters["to"]} />
-          </div>
+          <.input
+            aria-label="To"
+            class="input-sm w-36"
+            id="bill-to"
+            type="date"
+            name="to"
+            value={@filters["to"]}
+          />
 
-          <div class="space-y-1.5">
-            <.label for="bill-status">Status</.label>
+          <.select_input
+            aria-label="Status"
+            class="input-sm w-auto"
+            id="bill-status"
+            name="status"
+            value={@filters["status"]}
+            prompt="All"
+          >
+            <option value="open" selected={@filters["status"] == "open"}>Open</option>
 
-            <.select_input id="bill-status" name="status" value={@filters["status"]} prompt="All">
-              <option value="open" selected={@filters["status"] == "open"}>Open</option>
-
-              <option value="cancelled" selected={@filters["status"] == "cancelled"}>
-                Cancelled
-              </option>
-            </.select_input>
-          </div>
+            <option value="cancelled" selected={@filters["status"] == "cancelled"}>
+              Cancelled
+            </option>
+          </.select_input>
         </form>
 
-        <p class="text-sm text-muted-foreground">
+        <p class="viewbar tnum text-ink-2">
           {length(@bills)} {if length(@bills) == 1, do: "bill", else: "bills"} ·
           Bills received {money(@total)} · input GST {money(@input_gst)} ·
           <span class="font-medium text-foreground">Vendors to pay {money(@owed)}</span>

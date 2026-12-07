@@ -208,7 +208,8 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
           <span :if={Decimal.gt?(@credited_total, 0)}>
             Billed {money(@total)} less {money(@credited_total)} credited ·
           </span>
-          Net <strong class="font-semibold text-ink">{money(Decimal.sub(@total, @credited_total))}</strong>
+          Net
+          <strong class="font-semibold text-ink">{money(Decimal.sub(@total, @credited_total))}</strong>
         </span>
       </div>
 
@@ -217,14 +218,30 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
           <thead>
             <tr>
               <.sno_head />
-              <th><.th icon="hero-hashtag">Invoice No</.th></th>
-              <th><.th icon="hero-calendar">Date</.th></th>
-              <th><.th icon="hero-user">Customer</.th></th>
-              <th class="hidden md:table-cell"><.th icon="hero-computer-desktop">Node</.th></th>
-              <th class="hidden 2xl:table-cell"><.th icon="hero-credit-card">Payment</.th></th>
-              <th><.th icon="hero-check-circle">Status</.th></th>
-              <th class="num"><.th icon="hero-receipt-refund">Credits</.th></th>
-              <th class="num"><.th icon="hero-currency-rupee">Grand Total</.th></th>
+              <th>
+                <.th icon="hero-hashtag">Invoice No</.th>
+              </th>
+              <th>
+                <.th icon="hero-calendar">Date</.th>
+              </th>
+              <th>
+                <.th icon="hero-user">Customer</.th>
+              </th>
+              <th class="hidden md:table-cell">
+                <.th icon="hero-computer-desktop">Node</.th>
+              </th>
+              <th class="hidden 2xl:table-cell">
+                <.th icon="hero-credit-card">Payment</.th>
+              </th>
+              <th>
+                <.th icon="hero-check-circle">Status</.th>
+              </th>
+              <th class="num">
+                <.th icon="hero-receipt-refund">Credits</.th>
+              </th>
+              <th class="num">
+                <.th icon="hero-currency-rupee">Grand Total</.th>
+              </th>
               <th class="cell-actions"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -281,9 +298,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
                   editable={invoice.status == "issued" and can?(@current_scope, :manage_sales)}
                   delete_event="start_cancel"
                   delete_verb="Cancel"
-                  delete_disabled_reason={
-                    cancel_block_reason(invoice, @current_scope, @received)
-                  }
+                  delete_disabled_reason={cancel_block_reason(invoice, @current_scope, @received)}
                 />
               </td>
             </tr>
@@ -329,8 +344,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
       >
         <.icon name="hero-computer-desktop" />
         <span>
-          This invoice was raised at billing desk
-          <span class="font-medium">{@invoice.store_node_id}</span>. The desk is
+          This invoice was raised at billing desk <span class="font-medium">{@invoice.store_node_id}</span>. The desk is
           told about the cancellation on its next sync.
         </span>
       </div>
@@ -404,8 +418,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
           value={@filters["from"]}
           aria-label="From"
           class="input-sm w-36"
-        />
-        to
+        /> to
         <.input
           id="filter-to"
           type="date"

@@ -88,26 +88,27 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
       active={:customers}
       title="Customers"
       subtitle="Customer records synced up from your billing desks"
+      count={@count}
+      flush
     >
       <:actions>
-        <.link navigate={~p"/customers/new"}>
-          <.button size="sm">
-            <.icon name="hero-plus" class="mr-1.5 size-4" /> New customer
-          </.button>
-        </.link>
+        <.button navigate={~p"/customers/new"} size="sm">
+          <.icon name="hero-plus" /> New customer
+        </.button>
       </:actions>
 
-      <div class="space-y-3">
+      <div>
         <form
           id="customer-filters"
           phx-change="filter"
           phx-submit="filter"
-          class="flex flex-wrap items-end gap-3"
+          class="viewbar-row"
         >
-          <div class="min-w-56 flex-1 space-y-1.5">
-            <.label for="filter-q">Search</.label>
-
+          <label class="search min-w-48 flex-1">
+            <.icon name="hero-magnifying-glass" />
             <.input
+              aria-label="Search"
+              class="input-sm"
               id="filter-q"
               type="text"
               name="q"
@@ -115,43 +116,44 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
               placeholder="Name, GSTIN or mobile"
               phx-debounce="300"
             />
-          </div>
+          </label>
 
-          <div class="space-y-1.5">
-            <.label for="filter-node">Node</.label>
+          <.select_input
+            aria-label="Node"
+            class="input-sm w-auto"
+            id="filter-node"
+            name="node"
+            value={@filters["node"]}
+            prompt="All nodes"
+          >
+            <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
+              {node}
+            </option>
+          </.select_input>
 
-            <.select_input id="filter-node" name="node" value={@filters["node"]} prompt="All nodes">
-              <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
-                {node}
-              </option>
-            </.select_input>
-          </div>
-
-          <.button :if={@filtered?} type="button" variant="ghost" phx-click="clear_filters">
+          <.button :if={@filtered?} type="button" variant="ghost" size="sm" phx-click="clear_filters">
             Clear
           </.button>
         </form>
 
-        <p class="text-sm text-muted-foreground">
+        <p class="viewbar tnum text-ink-2">
           {@count} {if @count == 1, do: "customer", else: "customers"}
         </p>
 
-        <div :if={@count > 0} class="relative overflow-x-auto">
+        <div :if={@count > 0}>
           <.table>
             <.table_header>
               <.table_row>
                 <.sno_head />
-                <.table_head class="font-normal text-tertiary-foreground">Name</.table_head>
+                <.table_head icon="hero-user">Name</.table_head>
 
-                <.table_head class="font-normal text-tertiary-foreground">GSTIN</.table_head>
+                <.table_head icon="hero-identification">GSTIN</.table_head>
 
-                <.table_head class="font-normal text-tertiary-foreground">
-                  Place of supply
-                </.table_head>
+                <.table_head icon="hero-map-pin">Place of supply</.table_head>
 
-                <.table_head class="font-normal text-tertiary-foreground">Mobile</.table_head>
+                <.table_head icon="hero-phone">Mobile</.table_head>
 
-                <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
+                <.table_head icon="hero-computer-desktop">Node</.table_head>
 
                 <.table_head class="w-24"><span class="sr-only">Actions</span></.table_head>
               </.table_row>
