@@ -438,7 +438,9 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
         <h2>{@title}</h2>
         <p :if={@description} class="text-xs font-normal text-ink-3">{@description}</p>
       </header>
-      <div class="p-3 sm:p-4">{render_slot(@inner_block)}</div>
+      <%!-- Clips the chart axis labels that overhang the card edge; vertical
+      overflow stays visible so the bar tooltips can rise above it. --%>
+      <div class="overflow-x-clip p-3 sm:p-4">{render_slot(@inner_block)}</div>
     </section>
     """
   end
