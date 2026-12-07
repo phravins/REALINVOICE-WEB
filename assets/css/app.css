@@ -4,6 +4,11 @@
 @import "tailwindcss" source(none);
 @import "phoenix-colocated/realinvoice_cloud/colocated.css";
 @import "./salad_ui.css";
+/* TransAcct UI kit (layout, components, density), pointed at RealInvoice's
+   own palette and dark mode by the bridge. Before invoice.css, which must
+   keep the printed documents exactly as they are. */
+@import "./transacct-ui.css";
+@import "./realinvoice-bridge.css";
 @import "./invoice.css";
 @import "../vendor/tw-animate.css";
 
