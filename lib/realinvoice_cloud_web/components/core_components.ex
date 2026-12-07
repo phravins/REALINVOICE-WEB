@@ -18,6 +18,8 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   alias Phoenix.LiveView.JS
   alias RealinvoiceCloud.Accounts
+  alias RealinvoiceCloud.Sales
+  alias RealinvoiceCloud.Sales.Receipts
   alias RealinvoiceCloudWeb.Banner
   import SaladUI.Icon, only: [icon: 1]
 
@@ -310,7 +312,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
               name={@field.name}
               value={@field.value}
               prompt={@prompt}
-              class={@errors != [] && "is-invalid"}
+              class={["w-full", @errors != [] && "is-invalid"]}
               {@rest}
             >
               <option
@@ -376,7 +378,7 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
 
   def select_input(assigns) do
     ~H"""
-    <select id={@id} name={@name} class={["select w-full", @class]} {@rest}>
+    <select id={@id} name={@name} class={["select", @class || "w-full"]} {@rest}>
       <option :if={@prompt} value="" selected={@value in [nil, ""]}>{@prompt}</option>
       {render_slot(@inner_block)}
     </select>
@@ -509,6 +511,54 @@ defmodule RealinvoiceCloudWeb.CoreComponents do
       <p :if={@description} class="mt-0.5 text-ink-2">{@description}</p>
     </div>
     """
+  end
+
+  @doc """
+  An invoice's standing as a tag: Cancelled, Credited (credited to nothing),
+  Paid, Overdue (past its due date with something owing), Part-paid or Unpaid.
+
+  Pass `received`, what receipts have settled on it (from
+  `Receipts.received_by_invoice/1`, looked up once for the whole list), so no
+  row runs its own query. Counter and cash/card/UPI sales are paid at sale.
+  """
+  attr :invoice, :map, required: true
+  attr :received, :any, default: nil
+  attr :today, Date, default: nil
+  attr :rest, :global
+
+  def invoice_status(assigns) do
+    {label, color} = invoice_standing(assigns.invoice, assigns.received, assigns.today)
+    assigns = assign(assigns, label: label, color: color)
+
+    ~H"""
+    <.tag color={@color} dot {@rest}>{@label}</.tag>
+    """
+  end
+
+  defp invoice_standing(invoice, received, today) do
+    received = received || Decimal.new("0.00")
+    owed = Receipts.outstanding(invoice, received)
+    today = today || Date.utc_today()
+
+    cond do
+      invoice.status == "cancelled" ->
+        {"Cancelled", "outline"}
+
+      Sales.credited?(invoice) and not Decimal.gt?(Sales.net_total(invoice), 0) ->
+        {"Credited", "blue"}
+
+      not Decimal.gt?(owed, 0) ->
+        {"Paid", "green"}
+
+      invoice.due_date && Date.compare(invoice.due_date, today) == :lt ->
+        {"Overdue", "red"}
+
+      Decimal.gt?(received, 0) ->
+        {"Part-paid", "yellow"}
+
+      true ->
+        {"Unpaid", "gray"}
+    end
   end
 
   ## Kit components

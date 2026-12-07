@@ -75,3 +75,29 @@
   .dark .btn-icon.is-danger:hover { color: #f39c9c; background: color-mix(in oklab, #c62828 20%, var(--card)); }
   .dark .nav-badge { background: color-mix(in oklab, #b08800 28%, var(--card)); color: #ebd47c; }
 }
+
+/* The spec's forms end in `.form-actions`, which the kit itself doesn't define:
+   the buttons of a form or dialog, right-aligned under a hairline. */
+@layer components {
+  .form-actions {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+    margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--color-line);
+  }
+}
+
+/* Icon sizes. The heroicons plugin sizes every `hero-*` icon as a Tailwind
+   utility (24px), and utilities outrank the kit's component layer, so the
+   kit's own icon sizes are restated here where they can win. */
+@layer utilities {
+  .search > .hero-magnifying-glass { width: 14px; height: 14px; }
+  .btn [class^="hero-"], .btn [class*=" hero-"] { width: 16px; height: 16px; }
+  .btn-xs [class^="hero-"], .btn-xs [class*=" hero-"] { width: 14px; height: 14px; }
+  .dt th .th > [class^="hero-"], .dt th .th > [class*=" hero-"] { width: 14px; height: 14px; }
+  .menu-item > [class^="hero-"], .menu-item > [class*=" hero-"] { width: 16px; height: 16px; }
+  .fields > dt > [class^="hero-"] { width: 14px; height: 14px; }
+  .stat-label > [class^="hero-"] { width: 14px; height: 14px; }
+  .callout > [class^="hero-"] { width: 16px; height: 16px; }
+  .empty > .empty-icon > [class^="hero-"] { width: 20px; height: 20px; }
+  .nav-item > .nav-icon { width: 16px; height: 16px; }
+  .toast > .toast-icon { width: 18px; height: 18px; }
+}
