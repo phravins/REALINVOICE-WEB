@@ -447,6 +447,32 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
       assert stored.item_id == office_item.id
     end
 
+    test "parents named the desktop's way, {column}_uid, are found", ctx do
+      office_customer = customer_fixture(%{name: "Office Customer"})
+      office_item = item_fixture()
+
+      header =
+        invoice_payload(%{
+          "subtotal" => 8500.0,
+          "customer_id" => 404,
+          "customer_id_uid" => office_customer.uid
+        })
+
+      line = line_payload(%{"item_id" => 405, "item_id_uid" => office_item.uid})
+
+      response =
+        push_rows(ctx.till_token, [
+          row(10, "invoices", 30, header),
+          row(11, "invoice_lines", 90, Map.put(line, "invoice_id_uid", header["uid"]))
+        ])
+
+      assert statuses(response) == ["applied", "applied"]
+      invoice = Repo.get_by!(Invoice, uid: header["uid"]) |> Repo.preload(:lines)
+      assert invoice.customer_id == office_customer.id
+      assert [%{item_id: item_id}] = invoice.lines
+      assert item_id == office_item.id
+    end
+
     test "a desk cannot attach its invoice to another desk's customer by local id", ctx do
       # POS-02 pushes a customer under its own row 7; POS-01's invoice names
       # customer 7, which on POS-01 is POS-01's own customer.

@@ -457,7 +457,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
   end
 
   defp names_parent?(payload, key, header) do
-    case Ecto.UUID.cast(payload[key <> "_uid"]) do
+    case Ecto.UUID.cast(parent_uid(payload, key)) do
       {:ok, uid} -> uid == header.uid
       :error -> int(payload[key <> "_id"]) == header.row_id
     end
@@ -521,7 +521,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
   # desk's own row id, looked up among the rows this desk has pushed. Never by
   # one of this server's ids.
   defp resolve(node, payload, key, table, schema) do
-    uid_value = payload[key <> "_uid"]
+    uid_value = parent_uid(payload, key)
     local_id = int(payload[key <> "_id"])
 
     uid =
@@ -537,6 +537,17 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
       is_nil(uid_value) and is_nil(local_id) -> {:ok, nil}
       true -> {:wait, "its #{String.replace(key, "_", " ")} has not reached this server yet"}
     end
+  end
+
+  # The desktop writes each foreign key's uid beside it, named after the column:
+  # `customer_id` travels with `customer_id_uid`. `customer_uid` is read too.
+  defp parent_uid(payload, key) do
+    Enum.find_value([key <> "_id_uid", key <> "_uid"], fn name ->
+      case payload[name] do
+        value when is_binary(value) and value != "" -> value
+        _ -> nil
+      end
+    end)
   end
 
   defp uid_for(node, table, row_id) do
