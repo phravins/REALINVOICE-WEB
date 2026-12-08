@@ -263,7 +263,7 @@ defmodule RealinvoiceCloudWeb.BackOfficeWritesLiveTest do
       {:ok, _lv, html} = live(conn, ~p"/customers/#{customer}/edit")
 
       assert html =~ "This record belongs to POS-01"
-      assert html =~ "its version wins"
+      assert html =~ "whichever edit is later wins"
     end
 
     test "a customer can be reached from the list", %{conn: conn} do

@@ -161,5 +161,127 @@ defmodule RealinvoiceCloudWeb.SecurityTest do
       refute logged =~ "hunter2"
       refute logged =~ "33AABCV1234M1Z7"
     end
+
+    test "never carry a desk's rows in the desktop's own push format" do
+      params = %{
+        "node_id" => "POS-01",
+        "rows" => [%{"table_name" => "customers", "payload" => %{"mobile" => "9840011223"}}]
+      }
+
+      filtered =
+        Phoenix.Logger.filter_values(params, Application.get_env(:phoenix, :filter_parameters))
+
+      refute inspect(filtered) =~ "9840011223"
+    end
+  end
+
+  describe "two-way desk sync (v2)" do
+    setup do
+      {pos1, token1} = RealinvoiceCloud.NodesFixtures.node_with_token(%{name: "SEC-01"})
+      {pos2, _token2} = RealinvoiceCloud.NodesFixtures.node_with_token(%{name: "SEC-02"})
+      %{pos1: pos1, token1: token1, pos2: pos2}
+    end
+
+    defp v2_push(token, rows) do
+      build_conn()
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> Plug.Conn.put_req_header("authorization", "Bearer " <> token)
+      |> post("/api/sync/v2", %{"node_id" => "SEC-02", "rows" => rows})
+      |> json_response(200)
+    end
+
+    test "a desk cannot write as another desk or name this server's keys", ctx do
+      uid = Ecto.UUID.generate()
+
+      v2_push(ctx.token1, [
+        %{
+          "id" => 1,
+          "table_name" => "customers",
+          "row_id" => 7,
+          "op" => "insert",
+          "origin_node" => "SEC-02",
+          "payload" => %{
+            "uid" => uid,
+            "name" => "Forged",
+            "mobile" => "9000000000",
+            "node_id" => ctx.pos2.id,
+            "store_node_id" => "SEC-02",
+            "client_id" => "victim",
+            "origin_node" => "SEC-02"
+          }
+        }
+      ])
+
+      customer = Repo.get_by!(RealinvoiceCloud.Sales.Customer, uid: uid)
+      assert customer.node_id == ctx.pos1.id
+      assert customer.store_node_id == "SEC-01"
+      assert customer.origin_node == "SEC-01"
+      assert customer.client_id == "7"
+    end
+
+    test "a desk cannot win every future edit with a clock set years ahead", ctx do
+      uid = Ecto.UUID.generate()
+      years_ahead = System.system_time(:millisecond) + 10 * 365 * 24 * 3600 * 1000
+
+      v2_push(ctx.token1, [
+        %{
+          "id" => 1,
+          "table_name" => "items",
+          "row_id" => 3,
+          "op" => "insert",
+          "updated_at_ms" => years_ahead,
+          "payload" => %{"uid" => uid, "item_code" => "X1", "rate" => 1, "tax_rate" => 18}
+        }
+      ])
+
+      item = Repo.get_by!(RealinvoiceCloud.Catalogue.Item, uid: uid)
+      assert item.updated_at_ms <= System.system_time(:millisecond) + 5 * 60_000
+    end
+
+    test "a desk cannot attach a line to an item by this server's primary key", ctx do
+      office_item = RealinvoiceCloud.BillingFixtures.item_fixture()
+
+      [header, line] =
+        v2_push(ctx.token1, [
+          %{
+            "id" => 1,
+            "table_name" => "invoices",
+            "row_id" => 30,
+            "op" => "insert",
+            "payload" => %{
+              "uid" => Ecto.UUID.generate(),
+              "invoice_no" => "S-1",
+              "date" => "2026-12-08",
+              "subtotal" => 10,
+              "cgst" => 0.9,
+              "sgst" => 0.9,
+              "igst" => 0,
+              "grand_total" => 11.8,
+              "payment_type" => "cash"
+            }
+          },
+          %{
+            "id" => 2,
+            "table_name" => "invoice_lines",
+            "row_id" => 90,
+            "op" => "insert",
+            "payload" => %{
+              "uid" => Ecto.UUID.generate(),
+              "invoice_id" => 30,
+              # This server's id for the office's item, not one the desk sent.
+              "item_id" => office_item.id,
+              "qty" => 1,
+              "rate" => 10,
+              "tax_rate" => 18,
+              "line_total" => 10,
+              "taxable_value" => 10
+            }
+          }
+        ])["results"]
+
+      assert header["status"] == "pending"
+      assert line["status"] == "pending"
+      refute Repo.exists?(RealinvoiceCloud.Sales.InvoiceLine)
+    end
   end
 end

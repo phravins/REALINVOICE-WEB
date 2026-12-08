@@ -113,6 +113,90 @@ defmodule RealinvoiceCloud.Gst.States do
 
   def pan_from_gstin(_gstin), do: nil
 
+  # The two-letter abbreviations the desktop app stores as a customer's place of
+  # supply ("TN", "KA"). Where two are in common use (OD/OR, TS/TG, UK/UT, CG/CT)
+  # both are read; the first one listed for a state is the one written.
+  @abbreviations [
+    {"JK", "01"},
+    {"HP", "02"},
+    {"PB", "03"},
+    {"CH", "04"},
+    {"UK", "05"},
+    {"UT", "05"},
+    {"HR", "06"},
+    {"DL", "07"},
+    {"RJ", "08"},
+    {"UP", "09"},
+    {"BR", "10"},
+    {"SK", "11"},
+    {"AR", "12"},
+    {"NL", "13"},
+    {"MN", "14"},
+    {"MZ", "15"},
+    {"TR", "16"},
+    {"ML", "17"},
+    {"AS", "18"},
+    {"WB", "19"},
+    {"JH", "20"},
+    {"OD", "21"},
+    {"OR", "21"},
+    {"CG", "22"},
+    {"CT", "22"},
+    {"MP", "23"},
+    {"GJ", "24"},
+    {"DN", "26"},
+    {"DD", "26"},
+    {"MH", "27"},
+    {"KA", "29"},
+    {"GA", "30"},
+    {"LD", "31"},
+    {"KL", "32"},
+    {"TN", "33"},
+    {"PY", "34"},
+    {"AN", "35"},
+    {"TS", "36"},
+    {"TG", "36"},
+    {"AP", "37"},
+    {"LA", "38"},
+    {"OT", "97"}
+  ]
+
+  @code_by_abbreviation Map.new(@abbreviations)
+  @abbreviation_by_name @abbreviations
+                        |> Enum.reverse()
+                        |> Map.new(fn {abbr, code} -> {Map.fetch!(@by_code, code), abbr} end)
+
+  @doc """
+  The canonical name for whatever a desk sent as a place of supply: a two-letter
+  abbreviation ("TN"), a GST state code ("33") or a name. `nil` when it is none
+  of those.
+
+      iex> RealinvoiceCloud.Gst.States.from_desk(" tn ")
+      "Tamil Nadu"
+  """
+  def from_desk(value) when is_binary(value) do
+    trimmed = String.trim(value)
+    upper = String.upcase(trimmed)
+
+    cond do
+      Map.has_key?(@code_by_abbreviation, upper) -> name(@code_by_abbreviation[upper])
+      name(trimmed) -> name(trimmed)
+      true -> Enum.find(names(), &(String.downcase(&1) == String.downcase(trimmed)))
+    end
+  end
+
+  def from_desk(_value), do: nil
+
+  @doc """
+  The two-letter abbreviation the desktop app uses for a canonical name, or
+  `nil`.
+
+      iex> RealinvoiceCloud.Gst.States.abbreviation("Karnataka")
+      "KA"
+  """
+  def abbreviation(name) when is_binary(name), do: Map.get(@abbreviation_by_name, name)
+  def abbreviation(_name), do: nil
+
   @doc """
   Whether a name is one of the canonical names above.
   """

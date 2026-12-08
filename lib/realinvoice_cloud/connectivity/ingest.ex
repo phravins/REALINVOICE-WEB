@@ -71,7 +71,9 @@ defmodule RealinvoiceCloud.Connectivity.Ingest do
 
   alias RealinvoiceCloud.Sales
   alias RealinvoiceCloud.Catalogue
+  alias RealinvoiceCloud.Connectivity.Journal
   alias RealinvoiceCloud.Connectivity.Node
+  alias RealinvoiceCloud.Repo
 
   @row_types ~w(customer item invoice invoice_line credit_note credit_note_line)
   @max_rows 1000
@@ -195,17 +197,36 @@ defmodule RealinvoiceCloud.Connectivity.Ingest do
     end)
   end
 
+  # Customers and items are the shared catalogue: what a desk sends here is
+  # journaled for the other desks to pull (two-way sync), stamped with the time
+  # it arrived and the desk that sent it.
   defp process(%{type: :customer} = item, _items) do
+    stamp = {Journal.now_ms(), item.node.name}
+
     case Sales.get_by_client_id(:customer, item.node.id, item.client_id) do
-      nil -> put_outcome(item, Sales.upsert_customer(nil, with_client_id(item)), :inserted)
-      existing -> put_outcome(item, Sales.upsert_customer(existing, item.data), :updated)
+      nil ->
+        journaled(item, "customers", fn ->
+          Sales.upsert_customer(nil, with_client_id(item), stamp)
+        end)
+        |> then(&put_outcome(item, &1, :inserted))
+
+      existing ->
+        journaled(item, "customers", fn -> Sales.upsert_customer(existing, item.data, stamp) end)
+        |> then(&put_outcome(item, &1, :updated))
     end
   end
 
   defp process(%{type: :item} = item, _items) do
+    stamp = {Journal.now_ms(), item.node.name}
+
     case Sales.get_by_client_id(:item, item.node.id, item.client_id) do
-      nil -> put_outcome(item, Catalogue.upsert_item(nil, with_client_id(item)), :inserted)
-      existing -> put_outcome(item, Catalogue.upsert_item(existing, item.data), :updated)
+      nil ->
+        journaled(item, "items", fn -> Catalogue.upsert_item(nil, with_client_id(item), stamp) end)
+        |> then(&put_outcome(item, &1, :inserted))
+
+      existing ->
+        journaled(item, "items", fn -> Catalogue.upsert_item(existing, item.data, stamp) end)
+        |> then(&put_outcome(item, &1, :updated))
     end
   end
 
@@ -374,6 +395,15 @@ defmodule RealinvoiceCloud.Connectivity.Ingest do
           customer -> Map.put(attrs, "customer_id", customer.id)
         end
     end
+  end
+
+  defp journaled(item, table, write) do
+    Repo.transact(fn ->
+      with {:ok, record} <- write.() do
+        Journal.record!(table, record.uid, origin: item.node)
+        {:ok, record}
+      end
+    end)
   end
 
   defp with_client_id(item), do: Map.put(item.data, "client_id", item.client_id)

@@ -1,8 +1,15 @@
 # RealInvoice desk ⇄ cloud sync protocol
 
 This is the contract between a RealInvoice billing desk (the desktop app) and
-the back office. It covers authentication, request signing, pushing data up
-(`/api/sync/ingest`) and pulling changes down (`/api/sync/pull`).
+the back office. It covers authentication, request signing, and two versions of
+the data exchange:
+
+* **v2, two-way** (`POST /api/sync/v2`, `POST /api/sync/v2/pull`) speaks the
+  desktop app's own queue format and merge rule. Customers and items are
+  shared by every desk and the office, so an entry on one reaches all of them.
+  New desks should use v2.
+* **v1** (`/api/sync/ingest`, `/api/sync/pull`) is the original typed format.
+  It stays for desks already built against it.
 
 ## Transport
 
@@ -136,4 +143,142 @@ This returns changes the desk should apply, oldest first:
 * The cursor is opaque. A modified cursor gets `400 bad_cursor`.
 * `limit` defaults to 500, which is also the maximum.
 
-A desk never receives another desk's customers, items or invoices.
+v1 never sends a desk another desk's customers, items or invoices. (v2 shares
+customers and items; see below.)
+
+## v2: two-way sync
+
+Every node — each desk and this server — holds a copy of the shared records and
+decides an incoming row by the same rule, ported from the desktop app
+(`core/src/sync.rs`; here `RealinvoiceCloud.Connectivity.Merge`, tested against
+the desktop's own cases).
+
+### Identity and the clock
+
+* Every synced row has a **`uid`**, a UUID shared by every copy of it on every
+  node. It travels inside the payload.
+* Every write carries a **stamp** `(updated_at_ms, origin_node)`. Stamps are
+  compared time first, then by node name (byte order). Node names are unique,
+  so every node picks the same winner. The office's origin is `CLOUD`.
+* The server sets the origin to the authenticated desk's name. It never takes
+  it from the body. A stamp more than 5 minutes ahead of the server's clock is
+  pulled back to that limit, so a desk with a wrong clock cannot win every
+  later edit.
+
+### Record classes
+
+| Class | Tables | Rule |
+|---|---|---|
+| Ledger | invoices, invoice_lines, credit_notes, credit_note_lines, payments, stock_movements, purchases, purchase_lines | Written once. A copy already held is a replay. Deletion is refused: correct with a credit note or adjustment. |
+| Catalogue | customers, items, price_lists, item_prices, quotations, quotation_lines (and any table not listed as ledger) | The later stamp wins. An equal stamp is a replay. A deletion leaves a tombstone, so an older copy cannot bring the row back. |
+
+### Who receives what
+
+* **Customers and items** (and price lists and quotations) are shared. A change
+  made by the office or any desk reaches every other desk.
+* **Documents** (invoices, credit notes, payments, stock, purchases) stay with
+  the desk that wrote them and the office. They are never sent to another desk.
+* **Office cancellation** of a desk's invoice goes only to that desk, as an
+  `invoice_cancellations` row.
+* A desk is never sent its own change back.
+
+### Push: `POST /api/sync/v2`
+
+The body is the desktop's queue as it stands, with at most 500 rows:
+
+```json
+{
+  "node_id": "POS-01",
+  "sent_at": "2026-12-08T10:15:00+05:30",
+  "rows": [
+    {"id": 41, "table_name": "customers", "row_id": 7, "op": "insert",
+     "recorded_at": "2026-12-08 10:14:58",
+     "payload": {"uid": "…", "name": "…", "mobile": "…", "place_of_supply": "TN"}}
+  ]
+}
+```
+
+* `id` is the desk's queue id. A queue id already received is a `duplicate`, so
+  a retried batch changes nothing.
+* `row_id` is the row's id in the desk's own database. It is how a line names
+  its invoice, or an invoice its customer, when the payload carries no
+  `*_uid`. It is looked up only among rows **this** desk has pushed. This
+  server's own ids are never read from a payload.
+* `updated_at_ms` (on the row or in the payload) is the stamp time. Without it,
+  `recorded_at` is read as local time at `sent_at`'s offset (IST if none).
+* A payload without a `uid` (from a desk older than two-way sync) gets one
+  derived from the desk, the table and `row_id`, so its retries agree.
+* `place_of_supply` is the desktop's two-letter code (`TN`, `KA`). It is
+  stored here as the state's name and sent back as the code.
+* A desk sends only the fields it holds. Fields it does not send (an address,
+  an HSN code) are left as they are.
+
+**Documents arrive in parts.** The desktop queues an invoice's header and each
+line as separate rows, and they may land in different batches. The header
+waits as `pending` until its lines' `taxable_value`s (credit notes:
+`line_total`s) add up to its `subtotal`, to the paisa per line. Then the whole
+document is stored in one transaction, with the desk's GST figures exactly as
+sent. A document also waits while its customer, original invoice or an item
+has not reached the server. Sending `customer_uid`, `item_uid`,
+`invoice_uid`, `credit_note_uid` or `original_invoice_uid` alongside the local
+id lets the server resolve a record this desk received from elsewhere.
+
+Tables the server does not model yet (payments, stock movements, purchases,
+quotations, price lists) are kept as sent. The catalogue-class ones are relayed
+to the other desks.
+
+The response is always `200` for a batch, even when rows were refused,
+because the desktop resends a whole batch on any other status and one bad row
+must not block the rows behind it. Each row reports a status:
+
+| `status` | Meaning |
+|---|---|
+| `applied` | Written here (and relayed, if shared). |
+| `pending` | Part of a document still waiting for its other parts. |
+| `duplicate` | Already held; nothing changed. |
+| `kept` | This server holds a newer version; the incoming one lost. |
+| `refused` | Not accepted; `detail` says why. The row is kept for the owner to see. |
+
+```json
+{"node": "POS-01", "received": 2, "counts": {"applied": 1, "pending": 1},
+ "results": [{"id": 41, "table_name": "customers", "status": "applied", "detail": null}, …]}
+```
+
+A body that is not a batch gets `422 invalid_batch`. A server error is a `5xx`:
+retry the same batch.
+
+### Pull: `POST /api/sync/v2/pull`
+
+Send `{"node_id": "POS-01", "cursor": <last applied server_seq>, "limit": <n>}`.
+Start from cursor `0`. `limit` defaults to 200, and the maximum is 500.
+
+```json
+{
+  "rows": [
+    {"server_seq": 418, "table_name": "customers", "uid": "…", "op": "update",
+     "updated_at_ms": 1765168498000, "origin_node": "CLOUD",
+     "payload": {"uid": "…", "name": "…", "mobile": "…", "gstin": null,
+                 "place_of_supply": "TN", "credit_limit": 5000.0}}
+  ],
+  "cursor": 418,
+  "more": false
+}
+```
+
+* Rows come oldest first. Each is the record as it stands now with its current
+  stamp, so a page pulled twice merges to nothing.
+* `op` is `update` for a record (apply as insert-or-update by `uid`), `delete`
+  for a deletion (payload is only the `uid`), and `insert` for an
+  `invoice_cancellations` event.
+* Store `cursor` once the page is applied. While `more` is true, pull again.
+* Sequence order is commit order, so a cursor never skips a change.
+* A customer with no mobile number is not sent: the desktop cannot hold one.
+
+Row payloads use the desktop's field names:
+
+| `table_name` | `payload` |
+|---|---|
+| `customers` | uid, name, mobile, gstin, place_of_supply (code), credit_limit, address, email |
+| `items` | uid, item_code, description, rate, tax_rate, uom, barcode, hsn_sac |
+| `invoice_cancellations` | uid, invoice_uid, invoice_no, cancelled_at, reason |
+| price lists, quotations | as the desk that wrote them sent them |

@@ -26,6 +26,8 @@ defmodule RealinvoiceCloud.Sales.Customer do
     field :pan, :string
     field :email, :string
     field :credit_days, :integer
+    # Kept for the desktop app, which has a credit limit per customer.
+    field :credit_limit, :decimal
     field :store_node_id, :string
 
     # Who recorded this customer in the back office (an email, like
@@ -36,6 +38,13 @@ defmodule RealinvoiceCloud.Sales.Customer do
     # generated for it. Unique together — see the migration.
     belongs_to :node, RealinvoiceCloud.Connectivity.Node
     field :client_id, :string
+
+    # Two-way sync identity and clock (RealinvoiceCloud.Connectivity.Journal):
+    # the uid every copy of this row shares, and the stamp the merge compares.
+    # Set by the journal and desk ingest only, never cast.
+    field :uid, Ecto.UUID, autogenerate: true
+    field :updated_at_ms, :integer, default: 0
+    field :origin_node, :string, default: "CLOUD"
 
     has_many :invoices, RealinvoiceCloud.Sales.Invoice
 
@@ -59,6 +68,7 @@ defmodule RealinvoiceCloud.Sales.Customer do
       :pan,
       :email,
       :credit_days,
+      :credit_limit,
       :store_node_id,
       :created_by,
       :client_id,
@@ -74,6 +84,7 @@ defmodule RealinvoiceCloud.Sales.Customer do
     |> validate_format(:pan, ~r/^[A-Z]{5}[0-9]{4}[A-Z]$/, message: "is not a valid PAN")
     |> validate_format(:email, ~r/^[^@,;\s]+@[^@,;\s]+$/, message: "is not an email address")
     |> validate_number(:credit_days, greater_than_or_equal_to: 0, less_than_or_equal_to: 365)
+    |> validate_number(:credit_limit, greater_than_or_equal_to: 0)
     |> validate_format(:gstin, @gstin_format, message: "is not a valid GSTIN")
     |> unique_constraint([:node_id, :client_id])
   end
