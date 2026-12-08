@@ -26,6 +26,7 @@ defmodule RealinvoiceCloud.Sales do
   alias RealinvoiceCloud.Audit
   alias RealinvoiceCloud.Catalogue.Item
   alias RealinvoiceCloud.Company
+  alias RealinvoiceCloud.Connectivity.Journal
   alias RealinvoiceCloud.Gst.Tax
   alias RealinvoiceCloud.Repo
   alias RealinvoiceCloud.Sales.CreditNote
@@ -49,8 +50,9 @@ defmodule RealinvoiceCloud.Sales do
   @doc """
   Whether a record belongs to a billing desk rather than to the back office.
 
-  A desk-owned record can be edited here, but the desk that owns it wins on its
-  next sync, so the UI says so before anyone types.
+  A desk-owned record can be edited here. With two-way sync the later edit wins
+  and the correction reaches every desk; a v1 desk's next sync replaces it. The
+  UI says so before anyone types.
   """
   def owned_by_desk?(%Customer{store_node_id: @cloud_desk}), do: false
   def owned_by_desk?(%Customer{}), do: true
@@ -164,9 +166,13 @@ defmodule RealinvoiceCloud.Sales do
   @doc """
   Inserts a desk invoice and its lines (from ingest), then announces it so
   open screens update. A date inside a locked period is accepted but flagged.
+
+  `sync` carries the invoice's two-way sync identity (`uid`, `updated_at_ms`,
+  `origin_node`) when a desk sent one; they are never cast from attrs.
   """
-  def create_invoice(attrs) do
-    %Invoice{}
+  def create_invoice(attrs, sync \\ []) do
+    Invoice
+    |> struct(Keyword.take(sync, [:uid, :updated_at_ms, :origin_node]))
     |> Invoice.changeset(attrs)
     |> flag_locked_period()
     |> Repo.insert()
@@ -344,6 +350,11 @@ defmodule RealinvoiceCloud.Sales do
             Audit.record!(scope, "invoice.cancel", saved,
               summary: "Cancelled #{saved.invoice_no}: #{saved.cancel_reason}"
             )
+
+            # The desk that issued it is told, and only that desk.
+            if saved.node_id do
+              Journal.record!("invoice_cancellations", saved.uid, audience: saved.node_id)
+            end
 
             {:ok, saved}
           end
@@ -643,8 +654,9 @@ defmodule RealinvoiceCloud.Sales do
   Broadcast because a credit note changes what an invoice is worth and what the
   day's revenue is, so any screen showing either has to hear about it.
   """
-  def create_credit_note(attrs) do
-    %CreditNote{}
+  def create_credit_note(attrs, sync \\ []) do
+    CreditNote
+    |> struct(Keyword.take(sync, [:uid, :updated_at_ms, :origin_node]))
     |> CreditNote.changeset(attrs)
     |> Repo.insert()
     |> case do
@@ -746,8 +758,13 @@ defmodule RealinvoiceCloud.Sales do
 
     with :ok <- Permissions.authorize(scope, :manage_sales) do
       Repo.transact(fn ->
-        with {:ok, customer} <- %Customer{} |> Customer.office_changeset(attrs) |> Repo.insert() do
+        with {:ok, customer} <-
+               %Customer{}
+               |> Customer.office_changeset(attrs)
+               |> Journal.stamp_office()
+               |> Repo.insert() do
           Audit.record!(scope, "customer.create", customer, summary: "Added #{customer.name}")
+          Journal.record!("customers", customer.uid)
           {:ok, customer}
         end
       end)
@@ -757,8 +774,8 @@ defmodule RealinvoiceCloud.Sales do
   @doc """
   Updates a customer record.
 
-  Allowed for a desk-owned record too, but that is a local override and the
-  desk wins on its next sync — see `owned_by_desk?/1`. The desk id itself is
+  Allowed for a desk-owned record too; the edit is journaled for the desks and
+  the later stamp wins — see `owned_by_desk?/1`. The desk id itself is
   never changed: it is where the record came from, not a preference.
   """
   def update_customer(%Scope{} = scope, %Customer{} = customer, attrs) do
@@ -771,11 +788,13 @@ defmodule RealinvoiceCloud.Sales do
       changeset = Customer.office_changeset(customer, attrs)
 
       Repo.transact(fn ->
-        with {:ok, saved} <- Repo.update(changeset) do
+        with {:ok, saved} <- changeset |> Journal.stamp_office() |> Repo.update() do
           Audit.record!(scope, "customer.update", saved,
             summary: "Edited #{saved.name}",
             changes: Audit.diff(changeset)
           )
+
+          Journal.record!("customers", saved.uid)
 
           {:ok, saved}
         end
@@ -813,6 +832,14 @@ defmodule RealinvoiceCloud.Sales do
                |> Ecto.Changeset.foreign_key_constraint(:id, name: :receipts_customer_id_fkey)
                |> Repo.delete(stale_error_field: :id) do
           Audit.record!(scope, "customer.delete", deleted, summary: "Deleted #{deleted.name}")
+
+          Journal.tombstone!(
+            "customers",
+            deleted.uid,
+            {Journal.now_ms(), Journal.office()},
+            "deleted in the office"
+          )
+
           {:ok, deleted}
         end
       end)
@@ -942,13 +969,16 @@ defmodule RealinvoiceCloud.Sales do
   Inserts a customer, or updates the one already stored under this client id.
 
   Last write wins: a desk that edits a customer and re-syncs replaces what is
-  here. That is the right default while the desk is the only place this data is
-  editable.
+  here. `stamp` (`{updated_at_ms, origin_node}`) is the two-way sync clock the
+  write carries — see `RealinvoiceCloud.Connectivity.Merge`.
   """
-  def upsert_customer(nil, attrs), do: %Customer{} |> Customer.changeset(attrs) |> Repo.insert()
+  def upsert_customer(customer, attrs, stamp \\ nil)
 
-  def upsert_customer(%Customer{} = customer, attrs),
-    do: customer |> Customer.changeset(attrs) |> Repo.update()
+  def upsert_customer(nil, attrs, stamp),
+    do: %Customer{} |> Customer.changeset(attrs) |> Journal.put_stamp(stamp) |> Repo.insert()
+
+  def upsert_customer(%Customer{} = customer, attrs, stamp),
+    do: customer |> Customer.changeset(attrs) |> Journal.put_stamp(stamp) |> Repo.update()
 
   ## Billing desks
 
@@ -997,6 +1027,10 @@ defmodule RealinvoiceCloud.Sales do
     |> Multi.delete_all(:invoices, Invoice)
     |> Multi.delete_all(:items, Item)
     |> Multi.delete_all(:customers, Customer)
+    |> Multi.delete_all(:sync_inbox, RealinvoiceCloud.Connectivity.InboxRow)
+    |> Multi.delete_all(:sync_raw_rows, RealinvoiceCloud.Connectivity.RawRow)
+    |> Multi.delete_all(:sync_tombstones, RealinvoiceCloud.Connectivity.Tombstone)
+    |> Multi.delete_all(:sync_changes, RealinvoiceCloud.Connectivity.Change)
     |> Repo.transaction()
   end
 

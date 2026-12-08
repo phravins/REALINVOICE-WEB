@@ -26,6 +26,10 @@ defmodule RealinvoiceCloudWeb.Router do
 
     post "/ingest", SyncIngestController, :create
     get "/pull", SyncPullController, :index
+
+    # Two-way sync in the desktop app's own format (docs/SYNC_PROTOCOL.md, v2).
+    post "/v2", SyncV2Controller, :push
+    post "/v2/pull", SyncV2Controller, :pull
   end
 
   if Application.compile_env(:realinvoice_cloud, :dev_routes) do

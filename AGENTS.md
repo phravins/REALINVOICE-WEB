@@ -17,7 +17,8 @@ lib/realinvoice_cloud/
   purchases/     Purchases (vendors, categories, bills, payments), Payables
   catalogue/     Catalogue (items & services)
   gst/           Tax (GST arithmetic), Gstin, States, Gstr1, Position
-  connectivity/  desk sync: Ingest (push), Outbound (pull), Nodes, Signature,
+  connectivity/  desk sync: v1 Ingest (push) and Outbound (pull); v2 two-way
+                 DeskIngest, DeskPull, Merge, Journal; Nodes, Signature,
                  Nonce, RateLimiter, SecretVault
   audit/         Audit trail
   exports/       Csv, Registers, Backup
@@ -102,9 +103,24 @@ Put new code in the folder of its domain. Module names match their paths.
 - A synced row is identified by **(node_id, client_id)**, never client_id alone.
   Ingest is idempotent, invoices and credit notes are append-only, and the desk
   identity comes from the credentials, never the payload.
-- `Outbound` (pull) returns only office records, the company profile, and
+- `Outbound` (v1 pull) returns only office records, the company profile, and
   payment status and office cancellations for the requesting desk's own
   invoices.
+- **Two-way sync (v2).** Every synced row has a global `uid` and a stamp
+  `(updated_at_ms, origin_node)`. `Connectivity.Merge` decides incoming rows
+  and must stay identical to the desktop's `core/src/sync.rs`, which
+  `merge_test.exs` replays. Customers and items are a **shared catalogue**: a
+  change by the office or any desk is journaled for every other desk. Documents
+  (invoices, credit notes, payments, stock, purchases) are never sent to
+  another desk.
+- **Every write a desk should learn about is journaled** with
+  `Journal.record!/3` (deletions with `Journal.tombstone!/5`) inside its
+  transaction. Office writes are stamped with `Journal.stamp_office/1`. A new
+  write path to customers or items needs both, or desks silently miss it.
+- The v2 stamp's origin is the authenticated desk's name, and a stamp is
+  never more than 5 minutes ahead of the server. In v2, parents are found by
+  `*_uid`, or by the desk's local id among rows *that desk* pushed
+  (`sync_inbox`). Never use one of this server's ids from a payload.
 
 ### UI conventions
 

@@ -10,7 +10,8 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
 
   A customer typed here belongs to the office and is filed under the cloud desk.
   A customer that came up from a till belongs to that till: it can still be
-  corrected here, but the desk wins the next time it syncs that record.
+  corrected here, and the correction travels to the desks (two-way sync: the
+  later edit wins; a v1 desk's next sync of the record replaces it).
   """
   use RealinvoiceCloudWeb, :live_view
 
@@ -161,8 +162,9 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Form do
             <p class="text-sm font-medium">This record belongs to {@customer.store_node_id}</p>
 
             <p class="mt-1 text-xs text-muted-foreground">
-              You can correct it here, but that desk owns the record: the next time it
-              syncs this customer, its version wins and your change is replaced.
+              Your correction is sent to every billing desk. If the record is edited
+              again at a desk, whichever edit is later wins; a desk on the older sync
+              protocol always replaces your change with its own version.
             </p>
           </div>
 

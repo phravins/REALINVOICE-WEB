@@ -15,6 +15,8 @@ defmodule RealinvoiceCloud.Catalogue.Item do
     field :rate, :decimal
     field :tax_rate, :decimal
     field :uom, :string
+    # The desktop app's barcode, kept so syncing does not lose it.
+    field :barcode, :string
 
     # HSN (goods) or SAC (services) classification. Optional here because a desk
     # may not send one; the back office requires it on its own items — see
@@ -24,6 +26,13 @@ defmodule RealinvoiceCloud.Catalogue.Item do
     field :store_node_id, :string
     belongs_to :node, RealinvoiceCloud.Connectivity.Node
     field :client_id, :string
+
+    # Two-way sync identity and clock (RealinvoiceCloud.Connectivity.Journal):
+    # the uid every copy of this row shares, and the stamp the merge compares.
+    # Set by the journal and desk ingest only, never cast.
+    field :uid, Ecto.UUID, autogenerate: true
+    field :updated_at_ms, :integer, default: 0
+    field :origin_node, :string, default: "CLOUD"
 
     timestamps(type: :utc_datetime)
   end
@@ -42,6 +51,7 @@ defmodule RealinvoiceCloud.Catalogue.Item do
       :rate,
       :tax_rate,
       :uom,
+      :barcode,
       :hsn_sac,
       :kind,
       :store_node_id,
@@ -55,6 +65,7 @@ defmodule RealinvoiceCloud.Catalogue.Item do
     |> validate_length(:item_code, max: 60)
     |> validate_length(:description, max: 255)
     |> validate_length(:uom, max: 20)
+    |> validate_length(:barcode, max: 64)
     |> validate_number(:rate, greater_than_or_equal_to: 0)
     |> validate_number(:tax_rate, greater_than_or_equal_to: 0, less_than_or_equal_to: 100)
     |> unique_constraint([:store_node_id, :item_code],

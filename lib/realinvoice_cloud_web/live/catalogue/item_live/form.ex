@@ -7,8 +7,9 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Form do
   rate plus GST — is worked out as you type by the same `Tax.price_line/1` an
   invoice line uses, so the two can never disagree.
 
-  An item a desk synced up can be corrected here, but that desk owns it: its
-  next sync of the item wins, and the form says so first.
+  An item a desk synced up can be corrected here; the correction travels to the
+  desks and the later edit wins (a v1 desk's next sync replaces it). The form
+  says so first.
   """
   use RealinvoiceCloudWeb, :live_view
 
@@ -166,9 +167,10 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Form do
             <p class="text-sm font-medium">This item belongs to {@item.store_node_id}</p>
 
             <p class="mt-1 text-xs text-muted-foreground">
-              You can correct it here, but that desk owns the record: the next time it
-              syncs this item, its version wins. Invoices already raised keep the rate
-              they were charged at.
+              Your correction is sent to every billing desk. If the item is edited
+              again at a desk, whichever edit is later wins; a desk on the older sync
+              protocol always replaces your change with its own version. Invoices
+              already raised keep the rate they were charged at.
             </p>
           </div>
 

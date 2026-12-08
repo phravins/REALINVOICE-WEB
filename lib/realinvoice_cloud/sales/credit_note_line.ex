@@ -22,6 +22,13 @@ defmodule RealinvoiceCloud.Sales.CreditNoteLine do
     field :line_total, :decimal
     field :client_id, :string
 
+    # Two-way sync identity and clock (RealinvoiceCloud.Connectivity.Journal):
+    # the uid every copy of this row shares, and the stamp the merge compares.
+    # Set by the journal and desk ingest only, never cast.
+    field :uid, Ecto.UUID, autogenerate: true
+    field :updated_at_ms, :integer, default: 0
+    field :origin_node, :string, default: "CLOUD"
+
     timestamps(type: :utc_datetime)
   end
 

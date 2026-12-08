@@ -13,6 +13,7 @@ defmodule RealinvoiceCloud.Catalogue do
   alias RealinvoiceCloud.Accounts.Scope
   alias RealinvoiceCloud.Audit
   alias RealinvoiceCloud.Catalogue.Item
+  alias RealinvoiceCloud.Connectivity.Journal
   alias RealinvoiceCloud.Repo
   alias RealinvoiceCloud.Sales
 
@@ -70,8 +71,14 @@ defmodule RealinvoiceCloud.Catalogue do
 
     with :ok <- Permissions.authorize(scope, :manage_catalogue) do
       Repo.transact(fn ->
-        with {:ok, item} <- %Item{} |> Item.changeset(attrs) |> require_hsn() |> Repo.insert() do
+        with {:ok, item} <-
+               %Item{}
+               |> Item.changeset(attrs)
+               |> require_hsn()
+               |> Journal.stamp_office()
+               |> Repo.insert() do
           Audit.record!(scope, "item.create", item, summary: "Added item #{item.item_code}")
+          Journal.record!("items", item.uid)
           {:ok, item}
         end
       end)
@@ -92,8 +99,9 @@ defmodule RealinvoiceCloud.Catalogue do
   end
 
   @doc """
-  Corrects an item. A desk-owned item can be corrected too, but the desk wins on
-  its next sync of it (`owned_by_desk?/1`). The desk id never changes, and a
+  Corrects an item. A desk-owned item can be corrected too; the edit is
+  journaled for the desks and the later stamp wins (`owned_by_desk?/1`). The
+  desk id never changes, and a
   line already invoiced keeps the rate it was charged at — lines copy the rate.
   """
   def update_item(%Scope{} = scope, %Item{} = item, attrs) do
@@ -106,11 +114,13 @@ defmodule RealinvoiceCloud.Catalogue do
       changeset = item |> Item.changeset(attrs) |> require_hsn()
 
       Repo.transact(fn ->
-        with {:ok, saved} <- Repo.update(changeset) do
+        with {:ok, saved} <- changeset |> Journal.stamp_office() |> Repo.update() do
           Audit.record!(scope, "item.update", saved,
             summary: "Edited item #{saved.item_code}",
             changes: Audit.diff(changeset)
           )
+
+          Journal.record!("items", saved.uid)
 
           {:ok, saved}
         end
@@ -137,6 +147,13 @@ defmodule RealinvoiceCloud.Catalogue do
             summary: "Deleted item #{deleted.item_code}"
           )
 
+          Journal.tombstone!(
+            "items",
+            deleted.uid,
+            {Journal.now_ms(), Journal.office()},
+            "deleted in the office"
+          )
+
           {:ok, deleted}
         end
       end)
@@ -148,9 +165,13 @@ defmodule RealinvoiceCloud.Catalogue do
   @doc """
   Inserts a catalogue item, or updates the one already stored under this client id.
   """
-  def upsert_item(nil, attrs), do: %Item{} |> Item.changeset(attrs) |> Repo.insert()
+  def upsert_item(item, attrs, stamp \\ nil)
 
-  def upsert_item(%Item{} = item, attrs), do: item |> Item.changeset(attrs) |> Repo.update()
+  def upsert_item(nil, attrs, stamp),
+    do: %Item{} |> Item.changeset(attrs) |> Journal.put_stamp(stamp) |> Repo.insert()
+
+  def upsert_item(%Item{} = item, attrs, stamp),
+    do: item |> Item.changeset(attrs) |> Journal.put_stamp(stamp) |> Repo.update()
 
   @doc """
   Inserts a catalogue item, raising on invalid data.
