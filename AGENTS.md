@@ -108,10 +108,31 @@ Put new code in the folder of its domain. Module names match their paths.
 
 ### UI conventions
 
-- **SaladUI** is the component library (`<.button>`, `<.input>`, `<.table>`,
-  `<.sidebar_*>`, …). `core_components.ex` adds `record_table`, `field_row`,
-  `row_actions`, `select_input`, `detail_list`, `section_heading` and
-  `empty_state`. Use these before writing new ones.
+- **The UI is the TransAcct kit**, shared with the desktop app so the two look
+  and work the same: `assets/css/transacct-ui.css` (layout, components,
+  density) pointed at RealInvoice's palette and dark mode by
+  `assets/css/realinvoice-bridge.css`. Don't edit the kit to restyle a page;
+  put RealInvoice-specific rules in the bridge.
+- **Shell:** `Layouts.app/1` is the sidebar + top bar + `<main class="panel">`.
+  Pass `count` for a register's total beside the title, and `flush` for a page
+  laid out as view bar + table (the panel then has no padding).
+- **Page anatomy** for a register: filters in a `.viewbar-row` form (search in
+  `<label class="search">` with a magnifier, `input-sm` controls labelled by
+  `aria-label`), then `.dt-wrap > table.dt` with `<.th icon=…>` headers,
+  `.num` money cells, `cell-id`, `cell-actions`. Forms use `.field` /
+  `field_row/1`, dialogs `<.modal>`, statuses `<.tag>` / `invoice_status/1`.
+- `core_components.ex` draws `button`, `input`, `textarea`, `label`, `badge`, the
+  `form_*` and `table*` components with **SaladUI's attributes** (variant,
+  size, field…) but the kit's markup; SaladUI itself is only imported for
+  `<.icon>`. It also has `record_table` (header icons from `header_icon/1`),
+  `field_row`, `row_actions`, `select_input`, `detail_list`, `section_heading`,
+  `empty_state`, `tag`, `chip`, `avatar`, `dropdown`, `modal` and `pager`.
+  Use these before writing new ones.
+- Icon sizes inside kit components are restated as utilities in the bridge,
+  because the heroicons plugin's 24px utilities outrank the kit's layer.
+- Printed invoices and vouchers inline the whole stylesheet: keep page-level
+  rules off `body.invoice-export` (the kit's `body` rule already skips it) and
+  check print/PDF pixel-for-pixel after CSS changes.
 - Every colour is a design token from `assets/css/app.css`. The chart slots
   `--chart-1..5` are validated for colour-blind safety. Text sizes follow the
   Twenty CRM scale in `docs/DESIGN_TOKENS.md` (`text-sm` is 13px body text).
@@ -152,7 +173,7 @@ custom classes must fully style the input
 
 - **Always use and maintain this import syntax** in the app.css file for projects generated with `phx.new`
 - **Never** use `@apply` when writing raw css
-- This project uses SaladUI for components (see the RealInvoice Cloud specifics at the top); daisyUI is not installed
+- This project uses the TransAcct UI kit with SaladUI-compatible components (see "UI conventions" above); daisyUI is not installed
 - Out of the box **only the app.js and app.css bundles are supported**
   - You cannot reference an external vendor'd script `src` or link `href` in the layouts
   - You must import the vendor deps into app.js and app.css to use them
