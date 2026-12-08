@@ -139,7 +139,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} active={:profile} title="Profile">
       <%!-- The banner runs edge to edge of the content area, under the top bar. --%>
-      <div class="-mx-4 -mt-8 sm:-mx-8">
+      <div class="-mx-4 -mt-4">
         <div
           id="profile-banner"
           class="relative h-40 overflow-hidden bg-muted sm:h-56 dark:brightness-90"
@@ -210,41 +210,36 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
             </.button>
           </.link>
 
-          <.dropdown_menu id="profile-menu">
-            <.dropdown_menu_trigger
-              class="flex size-9 items-center justify-center rounded-full border border-border transition-colors hover:bg-accent"
-              aria-label="More profile actions"
+          <.dropdown id="profile-menu" menu_class="w-56">
+            <:trigger class="btn btn-sm" label="More profile actions">
+              <.icon name="hero-ellipsis-horizontal" />
+            </:trigger>
+
+            <Layouts.menu_link patch={~p"/profile/edit"} icon="hero-pencil-square">
+              Edit profile
+            </Layouts.menu_link>
+
+            <Layouts.menu_link
+              id="shuffle-banner"
+              phx-click="shuffle_banner"
+              icon="hero-arrow-path"
             >
-              <.icon name="hero-ellipsis-horizontal" class="size-5" />
-            </.dropdown_menu_trigger>
+              Shuffle banner
+            </Layouts.menu_link>
 
-            <.dropdown_menu_content align="end" class="w-56">
-              <Layouts.menu_link patch={~p"/profile/edit"} icon="hero-pencil-square">
-                Edit profile
-              </Layouts.menu_link>
-
-              <Layouts.menu_link
-                id="shuffle-banner"
-                phx-click="shuffle_banner"
-                icon="hero-arrow-path"
-              >
-                Shuffle banner
-              </Layouts.menu_link>
-
-              <Layouts.menu_link
-                :if={@user.avatar_path}
-                id="remove-photo"
-                phx-click="remove_photo"
-                icon="hero-trash"
-              >
-                Remove photo
-              </Layouts.menu_link>
-              <.dropdown_menu_separator />
-              <Layouts.menu_link navigate={~p"/settings?tab=account"} icon="hero-key">
-                Account &amp; security
-              </Layouts.menu_link>
-            </.dropdown_menu_content>
-          </.dropdown_menu>
+            <Layouts.menu_link
+              :if={@user.avatar_path}
+              id="remove-photo"
+              phx-click="remove_photo"
+              icon="hero-trash"
+            >
+              Remove photo
+            </Layouts.menu_link>
+            <div class="menu-sep"></div>
+            <Layouts.menu_link navigate={~p"/settings?tab=account"} icon="hero-key">
+              Account &amp; security
+            </Layouts.menu_link>
+          </.dropdown>
         </div>
       </header>
 
@@ -455,7 +450,7 @@ defmodule RealinvoiceCloudWeb.ProfileLive do
 
   defp stat(assigns) do
     ~H"""
-    <div class="rounded-lg border border-border p-4">
+    <div class="card p-4">
       <p class="text-2xs font-semibold tracking-wider text-faint-foreground uppercase">{@label}</p>
 
       <p class="mt-1.5 text-lg font-semibold tabular-nums">{@value}</p>

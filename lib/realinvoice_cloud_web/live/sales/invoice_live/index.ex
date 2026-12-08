@@ -26,7 +26,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
      |> assign(:page_title, "Invoices")
      |> assign(:nodes, Sales.list_store_nodes())
      |> assign(:cancelling, nil)
-     |> assign(:receipted, MapSet.new())
+     |> assign(:received, %{})
      |> stream_configure(:invoices, dom_id: &"invoice-#{&1.id}")}
   end
 
@@ -42,7 +42,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
      |> assign(:count, length(invoices))
      |> assign(:total, sum_grand_total(invoices))
      |> assign(:credited_total, sum_credited(invoices))
-     |> assign(:receipted, receipted_ids(invoices))
+     |> assign(:received, received_by_invoice(invoices))
      |> stream(:invoices, invoices, reset: true)}
   end
 
@@ -87,7 +87,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
 
   # Mirrors the guards in Sales.cancel_invoice/3, so the icon says why it is
   # unavailable instead of failing after the user has typed a reason.
-  defp cancel_block_reason(invoice, scope, receipted) do
+  defp cancel_block_reason(invoice, scope, received) do
     cond do
       !can?(scope, :cancel_invoice) ->
         "Only the owner can cancel an invoice"
@@ -98,7 +98,7 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
       Sales.credited?(invoice) ->
         "Has credit notes, so it cannot be cancelled"
 
-      MapSet.member?(receipted, invoice.id) ->
+      Map.has_key?(received, invoice.id) ->
         "Receipts are recorded against it; cancel those first"
 
       true ->
@@ -113,18 +113,17 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
     |> assign(:count, length(invoices))
     |> assign(:total, sum_grand_total(invoices))
     |> assign(:credited_total, sum_credited(invoices))
-    |> assign(:receipted, receipted_ids(invoices))
+    |> assign(:received, received_by_invoice(invoices))
     |> stream(:invoices, invoices, reset: true)
   end
 
-  # Invoices that receipts have settled, looked up once per load rather than
-  # once per row; Sales.cancel_invoice/3 refuses to cancel those.
-  defp receipted_ids(invoices) do
+  # What receipts have settled on each invoice, looked up once per load rather
+  # than once per row. It drives the status tag, and Sales.cancel_invoice/3
+  # refuses to cancel an invoice with receipts.
+  defp received_by_invoice(invoices) do
     invoices
     |> Enum.map(& &1.id)
     |> Receipts.received_by_invoice()
-    |> Map.keys()
-    |> MapSet.new()
   end
 
   # A credit note changes an existing row's credit column and the net total, so
@@ -192,147 +191,132 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
       active={:invoices}
       title="Invoices"
       subtitle="Everything your billing desks have sent up"
+      count={@count}
+      flush
     >
       <:actions>
-        <.link navigate={~p"/invoices/new"}>
-          <.button size="sm">
-            <.icon name="hero-plus" class="mr-1.5 size-4" /> New invoice
-          </.button>
-        </.link>
+        <.button navigate={~p"/invoices/new"} size="sm">
+          <.icon name="hero-plus" /> New invoice
+        </.button>
       </:actions>
 
-      <div class="space-y-3">
-        <.filter_bar filters={@filters} nodes={@nodes} filtered?={@filtered?} />
-        <div class="flex items-baseline justify-between gap-4 text-sm">
-          <p class="text-muted-foreground">
-            {@count} {if @count == 1, do: "invoice", else: "invoices"}
-          </p>
+      <.filter_bar filters={@filters} nodes={@nodes} filtered?={@filtered?} />
 
-          <p class="text-muted-foreground">
-            <span :if={Decimal.gt?(@credited_total, 0)}>
-              Billed {money(@total)} less {money(@credited_total)} credited ·
-            </span>
-            Net
-            <span class="font-medium text-foreground">
-              {money(Decimal.sub(@total, @credited_total))}
-            </span>
-          </p>
-        </div>
-
-        <div class="relative overflow-x-auto">
-          <.table>
-            <.table_header>
-              <.table_row>
-                <.sno_head />
-                <.table_head class="font-normal text-tertiary-foreground">Invoice No</.table_head>
-
-                <.table_head class="font-normal text-tertiary-foreground">Date</.table_head>
-
-                <.table_head class="font-normal text-tertiary-foreground">Customer</.table_head>
-
-                <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
-
-                <.table_head class="font-normal text-tertiary-foreground">Payment</.table_head>
-
-                <.table_head class="text-right font-normal text-tertiary-foreground">
-                  Credits
-                </.table_head>
-
-                <.table_head class="text-right font-normal text-tertiary-foreground">
-                  Grand Total
-                </.table_head>
-
-                <.table_head class="w-28 text-right font-normal text-tertiary-foreground">
-                  Actions
-                </.table_head>
-              </.table_row>
-            </.table_header>
-
-            <.table_body phx-update="stream" id="invoices">
-              <.table_row
-                :for={{dom_id, invoice} <- @streams.invoices}
-                id={dom_id}
-              >
-                <.sno_cell />
-                <.table_cell class="font-medium">
-                  <.link
-                    navigate={~p"/invoices/#{invoice}"}
-                    class={["hover:underline", invoice.status == "cancelled" && "line-through"]}
-                  >
-                    {invoice.invoice_no}
-                  </.link>
-
-                  <span
-                    :if={invoice.status == "cancelled"}
-                    class="ml-1.5 rounded bg-destructive/10 px-1.5 text-2xs font-medium text-destructive"
-                  >
-                    Cancelled
-                  </span>
-                </.table_cell>
-
-                <.table_cell class="whitespace-nowrap">{date(invoice.date)}</.table_cell>
-
-                <.table_cell>
-                  <span :if={invoice.customer}>{invoice.customer.name}</span>
-                  <span :if={is_nil(invoice.customer)} class="text-muted-foreground">
-                    Counter sale
-                  </span>
-                </.table_cell>
-
-                <.table_cell>
-                  <.badge variant="secondary">{invoice.store_node_id}</.badge>
-                </.table_cell>
-
-                <.table_cell>{invoice.payment_type}</.table_cell>
-
-                <.table_cell class="text-right whitespace-nowrap">
-                  <span :if={Sales.credited?(invoice)} class="text-muted-foreground">
-                    −{money(Sales.credited_total(invoice))}
-                    <span class="ml-1 text-xs">
-                      ({invoice.credit_note_count})
-                    </span>
-                  </span>
-                  <span :if={!Sales.credited?(invoice)} class="text-muted-foreground">—</span>
-                </.table_cell>
-
-                <.table_cell class="text-right font-medium whitespace-nowrap">
-                  <span :if={!Sales.credited?(invoice)}>{money(invoice.grand_total)}</span>
-                  <span :if={Sales.credited?(invoice)}>
-                    {money(Sales.net_total(invoice))}
-                    <span class="block text-xs font-normal text-muted-foreground line-through">
-                      {money(invoice.grand_total)}
-                    </span>
-                  </span>
-                </.table_cell>
-
-                <.table_cell>
-                  <.row_actions
-                    edit_path={~p"/invoices/#{invoice}/edit"}
-                    download_path={~p"/invoices/#{invoice}/download"}
-                    record_id={invoice.id}
-                    label={"invoice #{invoice.invoice_no}"}
-                    editable={invoice.status == "issued" and can?(@current_scope, :manage_sales)}
-                    delete_event="start_cancel"
-                    delete_verb="Cancel"
-                    delete_disabled_reason={cancel_block_reason(invoice, @current_scope, @receipted)}
-                  />
-                </.table_cell>
-              </.table_row>
-            </.table_body>
-          </.table>
-        </div>
-
-        <.empty_state
-          :if={@count == 0}
-          icon="hero-document-text"
-          title={if @filtered?, do: "No matching invoices", else: "No invoices yet"}
-          message={
-            if @filtered?,
-              do: "No invoice matches these filters.",
-              else: "Invoices will appear here once your billing desks start syncing."
-          }
-        />
+      <div class="viewbar justify-between text-ink-2">
+        <span class="tnum">{@count} {if @count == 1, do: "invoice", else: "invoices"}</span>
+        <span class="tnum">
+          <span :if={Decimal.gt?(@credited_total, 0)}>
+            Billed {money(@total)} less {money(@credited_total)} credited ·
+          </span>
+          Net
+          <strong class="font-semibold text-ink">{money(Decimal.sub(@total, @credited_total))}</strong>
+        </span>
       </div>
+
+      <div class="dt-wrap">
+        <table class="dt">
+          <thead>
+            <tr>
+              <.sno_head />
+              <th>
+                <.th icon="hero-hashtag">Invoice No</.th>
+              </th>
+              <th>
+                <.th icon="hero-calendar">Date</.th>
+              </th>
+              <th>
+                <.th icon="hero-user">Customer</.th>
+              </th>
+              <th class="hidden md:table-cell">
+                <.th icon="hero-computer-desktop">Node</.th>
+              </th>
+              <th class="hidden 2xl:table-cell">
+                <.th icon="hero-credit-card">Payment</.th>
+              </th>
+              <th>
+                <.th icon="hero-check-circle">Status</.th>
+              </th>
+              <th class="num">
+                <.th icon="hero-receipt-refund">Credits</.th>
+              </th>
+              <th class="num">
+                <.th icon="hero-currency-rupee">Grand Total</.th>
+              </th>
+              <th class="cell-actions"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+
+          <tbody phx-update="stream" id="invoices">
+            <tr :for={{dom_id, invoice} <- @streams.invoices} id={dom_id}>
+              <.sno_cell />
+              <td class="whitespace-nowrap font-medium">
+                <.link
+                  navigate={~p"/invoices/#{invoice}"}
+                  class={["hover:underline", invoice.status == "cancelled" && "line-through"]}
+                >
+                  {invoice.invoice_no}
+                </.link>
+              </td>
+              <td class="whitespace-nowrap tnum text-ink-2">{date(invoice.date)}</td>
+              <td class="max-w-64 truncate">
+                <span :if={invoice.customer}>{invoice.customer.name}</span>
+                <span :if={is_nil(invoice.customer)} class="text-ink-3">Counter sale</span>
+              </td>
+              <td class="hidden md:table-cell">
+                <.badge variant="secondary">{invoice.store_node_id}</.badge>
+              </td>
+              <td class="hidden text-ink-2 2xl:table-cell">{invoice.payment_type}</td>
+              <td>
+                <.invoice_status
+                  id={"invoice-status-#{invoice.id}"}
+                  invoice={invoice}
+                  received={@received[invoice.id]}
+                />
+              </td>
+              <td class="num">
+                <span :if={Sales.credited?(invoice)} class="neg">
+                  −{money(Sales.credited_total(invoice))}
+                  <span class="ml-1 text-xs text-ink-3">({invoice.credit_note_count})</span>
+                </span>
+                <span :if={!Sales.credited?(invoice)} class="text-ink-4">—</span>
+              </td>
+              <td class="num font-medium">
+                <span :if={!Sales.credited?(invoice)}>{money(invoice.grand_total)}</span>
+                <span :if={Sales.credited?(invoice)}>
+                  {money(Sales.net_total(invoice))}
+                  <span class="block text-xs font-normal text-ink-3 line-through">
+                    {money(invoice.grand_total)}
+                  </span>
+                </span>
+              </td>
+              <td class="cell-actions">
+                <.row_actions
+                  edit_path={~p"/invoices/#{invoice}/edit"}
+                  download_path={~p"/invoices/#{invoice}/download"}
+                  record_id={invoice.id}
+                  label={"invoice #{invoice.invoice_no}"}
+                  editable={invoice.status == "issued" and can?(@current_scope, :manage_sales)}
+                  delete_event="start_cancel"
+                  delete_verb="Cancel"
+                  delete_disabled_reason={cancel_block_reason(invoice, @current_scope, @received)}
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <.empty_state
+        :if={@count == 0}
+        icon="hero-document-text"
+        title={if @filtered?, do: "No matching invoices", else: "No invoices yet"}
+        message={
+          if @filtered?,
+            do: "No invoice matches these filters.",
+            else: "Invoices will appear here once your billing desks start syncing."
+        }
+      />
+
       <.cancel_dialog :if={@cancelling} invoice={@cancelling} />
     </Layouts.app>
     """
@@ -342,71 +326,61 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
 
   defp cancel_dialog(assigns) do
     ~H"""
-    <div
+    <.modal
       id="cancel-invoice-dialog"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-4 motion-safe:animate-[fade-in_120ms_ease-out]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cancel-invoice-title"
-      phx-window-keydown="close_cancel"
-      phx-key="escape"
+      variant="dialog"
+      title={"Cancel invoice #{@invoice.invoice_no}?"}
+      icon="hero-no-symbol"
+      on_close="close_cancel"
     >
+      <p class="text-ink-2">
+        A tax invoice is never deleted. Cancelling keeps the number used, removes it from
+        every figure, and reports it as cancelled in GSTR-1. This cannot be undone.
+      </p>
       <div
-        class="w-full max-w-md rounded-lg border border-border bg-background p-5 shadow-xl"
-        phx-click-away="close_cancel"
+        :if={Sales.owned_by_desk?(@invoice)}
+        id="cancel-invoice-desk-note"
+        class="callout callout-info mt-3"
       >
-        <h2 id="cancel-invoice-title" class="text-sm font-semibold">
-          Cancel invoice {@invoice.invoice_no}?
-        </h2>
-
-        <p class="mt-1 text-sm text-muted-foreground">
-          A tax invoice is never deleted. Cancelling keeps the number used, removes it from
-          every figure, and reports it as cancelled in GSTR-1. This cannot be undone.
-        </p>
-        <p
-          :if={Sales.owned_by_desk?(@invoice)}
-          id="cancel-invoice-desk-note"
-          class="mt-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
-        >
-          This invoice was raised at billing desk <span class="font-medium text-foreground">{@invoice.store_node_id}</span>. The desk is
+        <.icon name="hero-computer-desktop" />
+        <span>
+          This invoice was raised at billing desk <span class="font-medium">{@invoice.store_node_id}</span>. The desk is
           told about the cancellation on its next sync.
-        </p>
-
-        <form id="cancel-invoice-form" phx-submit="cancel" class="mt-4 space-y-4">
-          <div class="space-y-1.5">
-            <.label for="cancel-reason">Reason</.label>
-
-            <.input
-              id="cancel-reason"
-              name="reason"
-              type="text"
-              value=""
-              maxlength="255"
-              required
-              autocomplete="off"
-              placeholder="Raised in error / duplicate of another invoice"
-              phx-mounted={JS.focus()}
-            />
-          </div>
-
-          <div class="flex justify-end gap-2">
-            <.button type="button" variant="ghost" size="sm" phx-click="close_cancel">
-              Keep invoice
-            </.button>
-
-            <.button
-              id="confirm-cancel"
-              type="submit"
-              variant="destructive"
-              size="sm"
-              phx-disable-with="Cancelling…"
-            >
-              Cancel invoice
-            </.button>
-          </div>
-        </form>
+        </span>
       </div>
-    </div>
+
+      <form id="cancel-invoice-form" phx-submit="cancel" class="mt-4">
+        <div class="field">
+          <.label for="cancel-reason">Reason</.label>
+          <.input
+            id="cancel-reason"
+            name="reason"
+            type="text"
+            value=""
+            maxlength="255"
+            required
+            autocomplete="off"
+            placeholder="Raised in error / duplicate of another invoice"
+            phx-mounted={JS.focus()}
+          />
+        </div>
+
+        <div class="form-actions">
+          <.button type="button" variant="ghost" size="sm" phx-click="close_cancel">
+            Keep invoice
+          </.button>
+          <.button
+            id="confirm-cancel"
+            type="submit"
+            variant="destructive"
+            size="sm"
+            phx-disable-with="Cancelling…"
+          >
+            Cancel invoice
+          </.button>
+        </div>
+      </form>
+    </.modal>
     """
   end
 
@@ -420,62 +394,79 @@ defmodule RealinvoiceCloudWeb.Sales.InvoiceLive.Index do
       id="invoice-filters"
       phx-change="filter"
       phx-submit="filter"
-      class="flex flex-wrap items-end gap-3"
+      class="viewbar-row"
     >
-      <div class="min-w-56 flex-1 space-y-1.5">
-        <.label for="filter-q">Search</.label>
-
+      <label class="search min-w-48 flex-1">
+        <.icon name="hero-magnifying-glass" />
         <.input
           id="filter-q"
           type="text"
           name="q"
           value={@filters["q"]}
           placeholder="Invoice number or customer"
+          aria-label="Search"
+          class="input-sm"
           phx-debounce="300"
         />
-      </div>
+      </label>
 
-      <div class="space-y-1.5">
-        <.label for="filter-from">From</.label>
-        <.input id="filter-from" type="date" name="from" value={@filters["from"]} />
-      </div>
+      <span class="flex items-center gap-1.5 text-ink-3">
+        <.input
+          id="filter-from"
+          type="date"
+          name="from"
+          value={@filters["from"]}
+          aria-label="From"
+          class="input-sm w-36"
+        /> to
+        <.input
+          id="filter-to"
+          type="date"
+          name="to"
+          value={@filters["to"]}
+          aria-label="To"
+          class="input-sm w-36"
+        />
+      </span>
 
-      <div class="space-y-1.5">
-        <.label for="filter-to">To</.label>
-        <.input id="filter-to" type="date" name="to" value={@filters["to"]} />
-      </div>
+      <.select_input
+        id="filter-node"
+        name="node"
+        value={@filters["node"]}
+        prompt="All nodes"
+        aria-label="Node"
+        class="input-sm w-auto"
+      >
+        <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
+          {node}
+        </option>
+      </.select_input>
 
-      <div class="space-y-1.5">
-        <.label for="filter-node">Node</.label>
+      <.select_input
+        id="filter-credited"
+        name="credited"
+        value={@filters["credited"]}
+        prompt="Any credits"
+        aria-label="Credits"
+        class="input-sm w-auto"
+      >
+        <option value="credited" selected={@filters["credited"] == "credited"}>
+          Corrected
+        </option>
+        <option value="uncredited" selected={@filters["credited"] == "uncredited"}>
+          Not corrected
+        </option>
+      </.select_input>
 
-        <.select_input id="filter-node" name="node" value={@filters["node"]} prompt="All nodes">
-          <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
-            {node}
-          </option>
-        </.select_input>
-      </div>
-
-      <div class="space-y-1.5">
-        <.label for="filter-credited">Credits</.label>
-
-        <.select_input
-          id="filter-credited"
-          name="credited"
-          value={@filters["credited"]}
-          prompt="Any"
-        >
-          <option value="credited" selected={@filters["credited"] == "credited"}>
-            Corrected
-          </option>
-
-          <option value="uncredited" selected={@filters["credited"] == "uncredited"}>
-            Not corrected
-          </option>
-        </.select_input>
-      </div>
-
-      <.button :if={@filtered?} type="button" variant="ghost" phx-click="clear_filters">
-        Clear
+      <.button
+        :if={@filtered?}
+        id="clear-filters"
+        type="button"
+        variant="ghost"
+        size="sm"
+        phx-click="clear_filters"
+      >
+        <.icon name="hero-x-mark" /> Clear
       </.button>
     </form>
     """

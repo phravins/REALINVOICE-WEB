@@ -66,7 +66,7 @@ defmodule RealinvoiceCloudWeb.Settings.NumberingLive do
           for={@forms[series.doc_type]}
           id={"series-#{series.doc_type}"}
           phx-submit="save"
-          class="grid items-end gap-3 rounded-lg border border-border p-4 sm:grid-cols-[1fr_8rem_7rem_auto_auto]"
+          class="grid items-end gap-3 card p-4 sm:grid-cols-[1fr_8rem_7rem_auto_auto]"
         >
           <input type="hidden" name="doc_type" value={series.doc_type} />
           <div>

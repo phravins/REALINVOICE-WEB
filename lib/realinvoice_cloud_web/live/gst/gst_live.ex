@@ -85,7 +85,7 @@ defmodule RealinvoiceCloudWeb.Gst.GstLive do
         </form>
 
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded-lg border border-border p-4">
+          <div class="card p-4">
             <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">
               GST on sales
             </p>
@@ -97,7 +97,7 @@ defmodule RealinvoiceCloudWeb.Gst.GstLive do
             <p class="text-xs text-tertiary-foreground">after credit notes</p>
           </div>
 
-          <div class="rounded-lg border border-border p-4">
+          <div class="card p-4">
             <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">
               GST on purchases
             </p>
@@ -109,7 +109,7 @@ defmodule RealinvoiceCloudWeb.Gst.GstLive do
             <p class="text-xs text-tertiary-foreground">claimable input credit</p>
           </div>
 
-          <div class="rounded-lg border border-border p-4">
+          <div class="card p-4">
             <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">
               Reverse charge
             </p>

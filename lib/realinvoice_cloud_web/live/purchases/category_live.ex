@@ -113,7 +113,7 @@ defmodule RealinvoiceCloudWeb.Purchases.CategoryLive do
 
         <section
           :if={can?(@current_scope, :manage_purchases)}
-          class="h-fit rounded-lg border border-border p-4"
+          class="h-fit card p-4"
         >
           <.section_heading title={if @editing, do: "Edit #{@editing.name}", else: "Add a category"} />
           <.form

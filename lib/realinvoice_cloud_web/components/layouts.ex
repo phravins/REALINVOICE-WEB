@@ -2,12 +2,14 @@ defmodule RealinvoiceCloudWeb.Layouts do
   @moduledoc """
   Layouts for the back office.
 
-  Two shells, both built from SaladUI components:
+  Two shells, both drawn with the TransAcct UI kit so the web back office
+  matches the desktop app:
 
-    * `app/1` — the signed-in shell: left sidebar nav, top bar with the page
-      title, the theme toggle and the account menu.
-    * `auth/1` — the signed-out shell for the login screen: a plain centred
-      column, no card, no box.
+    * `app/1` — the signed-in shell: sidebar (workspace menu, navigation,
+      signed-in person), top bar (page title, actions, theme toggle) and the
+      page in a bordered panel.
+    * `auth/1` — the signed-out shell for the login screens: a card on the
+      canvas.
   """
   use RealinvoiceCloudWeb, :html
 
@@ -212,7 +214,10 @@ defmodule RealinvoiceCloudWeb.Layouts do
   ]
 
   @doc """
-  Renders the signed-in application shell.
+  Renders the signed-in application shell (the TransAcct layout): a sidebar with
+  the workspace menu, role-filtered navigation and the signed-in person; a top
+  bar with the page icon, title, an optional count and actions; and the page
+  body in a bordered panel. Below 1024px the sidebar slides in from the left.
 
   ## Examples
 
@@ -230,131 +235,127 @@ defmodule RealinvoiceCloudWeb.Layouts do
   attr :active, :atom, default: nil, doc: "the sidebar section to highlight"
   attr :title, :string, default: nil, doc: "the page heading shown in the top bar"
   attr :subtitle, :string, default: nil, doc: "an optional line under the heading"
+  attr :count, :any, default: nil, doc: "a record count shown next to the title"
+  attr :nav_counts, :map, default: %{}, doc: "badge counts shown next to sidebar items"
+
+  attr :panel, :boolean, default: true, doc: "wrap the body in the bordered panel"
+
+  attr :flush, :boolean,
+    default: false,
+    doc: "no padding inside the panel, for pages laid out as view bar + table"
 
   attr :settings_tab, :atom,
     default: nil,
     doc: "on a settings page, the open section; the sidebar then lists the settings sections"
 
   slot :inner_block, required: true
-  slot :actions, doc: "buttons shown on the right of the page heading"
+  slot :actions, doc: "buttons shown on the right of the top bar"
 
   def app(assigns) do
     scope = assigns[:current_scope]
     settings? = not is_nil(assigns.settings_tab)
+    nav = if(settings?, do: filter_nav(@settings_nav, scope), else: nav_for(scope))
+    active = if(settings?, do: assigns.settings_tab, else: assigns.active)
 
     assigns =
-      assigns
-      |> assign(:settings?, settings?)
-      |> assign(:nav, if(settings?, do: filter_nav(@settings_nav, scope), else: nav_for(scope)))
-      |> assign(:nav_active, if(settings?, do: assigns.settings_tab, else: assigns.active))
+      assign(assigns,
+        settings?: settings?,
+        nav: nav,
+        nav_active: active,
+        page_icon: page_icon(nav, active)
+      )
 
     ~H"""
-    <%!-- 13rem rather than SaladUI's 16rem: the back office is table-heavy and
-    its section labels are short, so the width goes to the data instead. --%>
-    <.sidebar_provider style={%{"--sidebar-width": "13rem"}}>
-      <%!-- Re-applies the remembered collapsed/expanded state after every
-      navigation (assets/js/sidebar_state.js). It sits beside the sidebar
-      because SaladUI's sidebar takes no extra attributes such as phx-hook. --%>
-      <div id="sidebar-state" phx-hook="SidebarState" hidden></div>
-      <.sidebar id="main-sidebar" collapsible="icon" class="border-sidebar-border">
-        <%!-- Collapsed, the rail is 48px. SaladUI's sidebar group already
-        insets its contents by 8px, so the content area drops its own padding
-        and each 32px link sits exactly mid-rail; the header matches. --%>
-        <.sidebar_header class="px-3 py-3 group-data-[collapsible=icon]:px-2">
-          <.link
-            :if={!@settings?}
-            navigate={~p"/"}
-            class="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center"
-          >
-            <.brand_mark class="size-8 transition-transform duration-200 hover:-rotate-3" />
+    <div id="app-shell" class="app-shell">
+      <aside id="main-sidebar" class="sidebar" aria-label="Sidebar">
+        <.workspace_menu current_scope={@current_scope} />
 
-            <span class="flex flex-col group-data-[collapsible=icon]:hidden">
-              <span class="text-sm font-semibold leading-tight">RealInvoice</span>
-              <span class="text-xs leading-tight text-tertiary-foreground">Back office</span>
-            </span>
-          </.link>
+        <.link
+          :if={@settings?}
+          id="settings-back"
+          navigate={~p"/"}
+          class="nav-item mt-2"
+          title="Back to app"
+        >
+          <.icon name="hero-arrow-left" class="nav-icon" />
+          <span class="truncate">Back to app</span>
+        </.link>
 
-          <.link
-            :if={@settings?}
-            id="settings-back"
-            navigate={~p"/"}
-            title="Back to app"
-            class="group/back flex items-center gap-2.5 rounded-md transition-colors group-data-[collapsible=icon]:justify-center"
-          >
-            <span class="flex size-7 shrink-0 items-center justify-center rounded-md border border-sidebar-border text-muted-foreground transition-colors group-hover/back:bg-sidebar-accent group-hover/back:text-sidebar-accent-foreground">
-              <.icon
-                name="hero-arrow-left"
-                class="size-4 transition-transform group-hover/back:-translate-x-0.5"
-              />
-            </span>
-
-            <span class="flex flex-col group-data-[collapsible=icon]:hidden">
-              <span class="text-sm font-semibold leading-tight">Settings</span>
-              <span class="text-xs leading-tight text-tertiary-foreground">Back to app</span>
-            </span>
-          </.link>
-        </.sidebar_header>
-
-        <.sidebar_content
+        <nav
           id={if(@settings?, do: "settings-tabs", else: "app-nav")}
           aria-label={if(@settings?, do: "Settings sections", else: "Main navigation")}
-          class="px-2 group-data-[collapsible=icon]:px-0"
+          class="min-h-0 flex-1 overflow-y-auto"
         >
-          <.sidebar_group :for={{heading, items} <- @nav} class="py-1">
-            <div
-              :if={heading}
-              data-sidebar="group-label"
-              class={[
-                "flex h-7 shrink-0 items-center px-2 duration-200 ease-linear",
-                "text-2xs font-semibold uppercase tracking-wider text-faint-foreground",
-                "transition-[margin,opa] group-data-[collapsible=icon]:-mt-7",
-                "group-data-[collapsible=icon]:opacity-0"
-              ]}
-            >
-              {heading}
-            </div>
-
-            <.sidebar_group_content>
-              <.sidebar_menu>
-                <.sidebar_menu_item :for={item <- items}>
-                  <.nav_link
-                    item={item}
-                    active={@nav_active}
-                    id={@settings? && "settings-tab-#{item.key}"}
-                  />
-                </.sidebar_menu_item>
-              </.sidebar_menu>
-            </.sidebar_group_content>
-          </.sidebar_group>
-        </.sidebar_content>
-      </.sidebar>
-
-      <%!-- min-w-0 keeps the main column from being widened past the viewport
-      by the scrolling mobile nav's intrinsic width. --%>
-      <.sidebar_inset class="min-w-0">
-        <%!-- No backdrop-filter on this header: it would become a containing
-        block for position:fixed descendants and throw off the account menu. --%>
-        <header class="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4 sm:px-6">
-          <.sidebar_trigger target="main-sidebar" class="hidden md:inline-flex" />
-          <div class="min-w-0 flex-1">
-            <h1 :if={@title} class="truncate text-sm font-medium">{@title}</h1>
-
-            <p :if={@subtitle} class="truncate text-xs text-tertiary-foreground">{@subtitle}</p>
+          <div :for={{heading, items} <- @nav}>
+            <div :if={heading} class="nav-section">{heading}</div>
+            <div :if={!heading} class="h-2"></div>
+            <.nav_link
+              :for={item <- items}
+              item={item}
+              active={@nav_active}
+              count={@nav_counts[item.key]}
+              id={if(@settings?, do: "settings-tab-#{item.key}", else: "nav-#{item.key}")}
+            />
           </div>
+        </nav>
 
-          <div class="flex items-center gap-1">
-            {render_slot(@actions)} <.theme_toggle /> <.account_menu current_scope={@current_scope} />
+        <.account_menu current_scope={@current_scope} />
+      </aside>
+      <div
+        class="sidebar-scrim"
+        phx-click={JS.remove_class("sidebar-open", to: "#app-shell")}
+        aria-hidden="true"
+      >
+      </div>
+
+      <div class="main-col">
+        <header class="topbar">
+          <button
+            type="button"
+            id="sidebar-toggle"
+            class="btn btn-icon lg:hidden"
+            aria-label="Open menu"
+            phx-click={JS.add_class("sidebar-open", to: "#app-shell")}
+          >
+            <.icon name="hero-bars-3" class="size-5" />
+          </button>
+          <div class="topbar-title">
+            <.icon :if={@page_icon} name={@page_icon} class="size-4 shrink-0 text-ink-3" />
+            <div class="min-w-0">
+              <div class="flex min-w-0 items-center gap-2">
+                <h1 :if={@title}>{@title}</h1>
+                <span :if={@count} class="pill">{@count}</span>
+              </div>
+              <p :if={@subtitle} class="truncate text-xs text-ink-3">{@subtitle}</p>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            {render_slot(@actions)}
+            <.theme_toggle />
           </div>
         </header>
-        <.mobile_nav nav={@nav} active={@nav_active} settings?={@settings?} />
-        <%!-- app-main scopes the compact table density in app.css. --%>
-        <div class="app-main flex-1 px-4 py-6 sm:px-6">
+
+        <main :if={@panel} id="main" class="panel">
+          <div :if={!@flush} class="panel-body">{render_slot(@inner_block)}</div>
+          <%= if @flush do %>
+            {render_slot(@inner_block)}
+          <% end %>
+        </main>
+        <main :if={!@panel} id="main" class="min-h-0 flex-1 overflow-auto">
           {render_slot(@inner_block)}
-        </div>
-      </.sidebar_inset>
-    </.sidebar_provider>
+        </main>
+      </div>
+    </div>
+
     <.flash_group flash={@flash} />
     """
+  end
+
+  # The icon of the open page, shown beside its title in the top bar.
+  defp page_icon(nav, active) do
+    Enum.find_value(nav, fn {_heading, items} ->
+      Enum.find_value(items, &(&1.key == active && &1.icon))
+    end)
   end
 
   # Only what the role may open is shown; a door that bounces is worse than none.
@@ -369,10 +370,8 @@ defmodule RealinvoiceCloudWeb.Layouts do
   end
 
   @doc """
-  Renders the signed-out shell used by the login screens.
-
-  Deliberately unboxed — the form sits directly on the page background, the same
-  treatment the desktop app's login screen uses.
+  Renders the signed-out shell used by the login screens: the form on a card
+  in the middle of the canvas, as on the desktop app's sign-in screen.
   """
   attr :flash, :map, required: true, doc: "the map of flash messages"
 
@@ -386,37 +385,38 @@ defmodule RealinvoiceCloudWeb.Layouts do
     assigns = assign(assigns, :version, app_version())
 
     ~H"""
-    <div class="flex min-h-svh flex-col bg-background">
+    <div class="flex min-h-svh flex-col bg-canvas">
       <header class="flex items-center justify-between gap-4 px-5 py-4 sm:px-8">
-        <.link navigate={~p"/users/log-in"} class="flex items-center gap-2.5">
-          <.brand_mark class="size-8" />
-          <span class="text-base font-semibold tracking-tight">RealInvoice</span>
+        <.link navigate={~p"/users/log-in"} class="flex items-center gap-2">
+          <.brand_mark class="size-7" />
+          <span class="text-base font-semibold tracking-tight text-ink">RealInvoice</span>
         </.link>
 
         <div class="flex items-center gap-3">
-          <p class="hidden text-xs text-muted-foreground sm:block">
-            Need access? <span class="font-medium text-foreground">Ask your business owner.</span>
+          <p class="hidden text-xs text-ink-3 sm:block">
+            Need access? <span class="font-medium text-ink">Ask your business owner.</span>
           </p>
           <.theme_toggle />
         </div>
       </header>
 
       <main class={[
-        "flex flex-1 justify-center px-6",
+        "flex flex-1 justify-center px-4",
         if(@wide, do: "pt-8 pb-16 sm:pt-12", else: "items-center py-10")
       ]}>
-        <div class={["w-full", if(@wide, do: "max-w-2xl", else: "max-w-[20rem]")]}>
+        <div class={[
+          "card w-full p-6 sm:p-8",
+          if(@wide, do: "max-w-2xl", else: "max-w-[24rem]")
+        ]}>
           {render_slot(@inner_block)}
         </div>
       </main>
 
-      <footer id="app-version" class="pb-5 text-center text-xs font-semibold text-muted-foreground">
+      <footer id="app-version" class="pb-5 text-center text-xs font-semibold text-ink-3">
         v{@version}
       </footer>
     </div>
-    <%!-- Top-right here: nothing else is up there to cover, and a "you must
-    log in" notice should be the first thing seen on arrival. --%>
-    <.flash_group flash={@flash} placement="top" />
+    <.flash_group flash={@flash} />
     """
   end
 
@@ -424,6 +424,7 @@ defmodule RealinvoiceCloudWeb.Layouts do
 
   attr :item, :map, required: true
   attr :active, :atom, default: nil
+  attr :count, :any, default: nil
   attr :id, :any, default: nil
 
   defp nav_link(assigns) do
@@ -434,106 +435,115 @@ defmodule RealinvoiceCloudWeb.Layouts do
       title={@item.label}
       data-active={to_string(@active == @item.key)}
       aria-current={@active == @item.key && "page"}
-      class={[
-        "peer/menu-button flex h-8 w-full items-center gap-2.5 overflow-hidden rounded-md p-2",
-        "text-left text-sm outline-hidden ring-sidebar-ring transition-colors",
-        "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2",
-        "data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium",
-        "data-[active=true]:text-sidebar-accent-foreground",
-        "group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-0",
-        "group-data-[collapsible=icon]:justify-center"
-      ]}
+      class={["nav-item", @active == @item.key && "is-active"]}
     >
-      <span class={[
-        @item.icon,
-        "size-4 shrink-0",
-        @active == @item.key && "bg-sidebar-primary"
-      ]} /> <span class="truncate group-data-[collapsible=icon]:hidden">{@item.label}</span>
+      <.icon name={@item.icon} class="nav-icon" />
+      <span class="truncate">{@item.label}</span>
+      <span
+        :if={(@count || 0) > 0}
+        id={@id && "#{@id}-count"}
+        class="nav-badge"
+        aria-label={"#{@count} pending"}
+      >
+        {@count}
+      </span>
     </.link>
-    """
-  end
-
-  attr :nav, :list, required: true
-  attr :active, :atom, default: nil
-  attr :settings?, :boolean, default: false
-
-  defp mobile_nav(assigns) do
-    ~H"""
-    <nav class="flex gap-1 overflow-x-auto border-b border-border px-4 py-2 md:hidden">
-      <.link
-        :if={@settings?}
-        navigate={~p"/"}
-        class="flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-foreground"
-      >
-        <.icon name="hero-arrow-left" class="size-3.5" /> Back
-      </.link>
-      <.link
-        :for={item <- Enum.flat_map(@nav, &elem(&1, 1))}
-        navigate={item.path}
-        data-active={to_string(@active == item.key)}
-        class={[
-          "shrink-0 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors",
-          "data-[active=true]:bg-accent data-[active=true]:font-medium data-[active=true]:text-accent-foreground"
-        ]}
-      >
-        {item.label}
-      </.link>
-    </nav>
     """
   end
 
   attr :current_scope, :map, default: nil
 
-  defp account_menu(assigns) do
+  # The workspace button at the top of the sidebar: the brand, and a menu of
+  # the places that are about the business rather than a register.
+  defp workspace_menu(assigns) do
     ~H"""
-    <div :if={@current_scope}>
-      <.dropdown_menu id="account-menu">
-        <.dropdown_menu_trigger
-          class="flex size-9 items-center justify-center rounded-md transition-colors hover:bg-accent"
-          aria-label="Account menu"
-        >
-          <.user_avatar user={@current_scope.user} size="sm" />
-        </.dropdown_menu_trigger>
-
-        <.dropdown_menu_content align="end" class="w-60">
-          <.dropdown_menu_label class="font-normal">
-            <span class="block truncate text-sm font-medium">
-              {RealinvoiceCloud.Accounts.display_name(@current_scope.user)}
-            </span>
-
-            <span class="block truncate text-xs text-muted-foreground">
-              {@current_scope.user.email}
-            </span>
-          </.dropdown_menu_label>
-          <.dropdown_menu_separator />
-          <.menu_link navigate={~p"/profile"} icon="hero-user-circle">Profile</.menu_link>
-          <.menu_link navigate={~p"/settings"} icon="hero-cog-6-tooth">Settings</.menu_link>
-          <.menu_link navigate={~p"/users/settings"} icon="hero-key">
-            Email &amp; password
-          </.menu_link>
-          <.dropdown_menu_separator />
-          <.menu_link
-            href={~p"/users/log-out"}
-            method="delete"
-            icon="hero-arrow-right-start-on-rectangle"
-            variant="destructive"
-          >
-            Log out
-          </.menu_link>
-        </.dropdown_menu_content>
-      </.dropdown_menu>
+    <div class="dropdown w-full" id="workspace">
+      <button
+        type="button"
+        id="workspace-btn"
+        class="workspace-btn"
+        aria-haspopup="menu"
+        phx-click={JS.toggle(to: "#workspace-menu", display: "block")}
+      >
+        <.brand_mark class="size-5" />
+        <span class="min-w-0 flex-1 truncate text-left">RealInvoice</span>
+        <.icon name="hero-chevron-up-down-mini" class="size-4 text-ink-3" />
+      </button>
+      <div
+        id="workspace-menu"
+        class="menu-pop full"
+        style="display: none"
+        role="menu"
+        phx-click-away={JS.hide(to: "#workspace-menu")}
+      >
+        <div class="menu-label">Back office</div>
+        <.link navigate={~p"/"} class="menu-item">
+          <.icon name="hero-squares-2x2" /> Dashboard
+        </.link>
+        <.link :if={@current_scope} navigate={~p"/settings/company"} class="menu-item">
+          <.icon name="hero-building-office-2" /> Company profile
+        </.link>
+        <.link navigate={~p"/settings"} class="menu-item">
+          <.icon name="hero-cog-6-tooth" /> Settings
+        </.link>
+      </div>
     </div>
     """
   end
 
-  # A dropdown menu entry that is itself a link.
-  #
-  # SaladUI's own dropdown_menu_item/1 renders a <div> and declares only a
-  # global :rest, so it can carry neither navigate nor href/method — and
-  # its JS only lets a native click through when the item element *is* an anchor
-  # (isNativeLinkItem). This renders <.link> directly with SaladUI's
-  # data-part="item" contract and item styling, so navigation and the DELETE
-  # log-out both work inside the menu.
+  attr :current_scope, :map, default: nil
+
+  # The signed-in person at the foot of the sidebar; their menu opens upwards.
+  defp account_menu(assigns) do
+    ~H"""
+    <div :if={@current_scope} id="account-menu" class="dropdown w-full border-t border-line pt-2">
+      <button
+        type="button"
+        id="account-menu-btn"
+        class="workspace-btn h-10"
+        aria-haspopup="menu"
+        aria-label="Account menu"
+        phx-click={JS.toggle(to: "#account-menu-pop", display: "block")}
+      >
+        <.user_avatar user={@current_scope.user} size="sm" />
+        <span class="min-w-0 flex-1 text-left leading-tight">
+          <span class="block truncate text-ink">
+            {RealinvoiceCloud.Accounts.display_name(@current_scope.user)}
+          </span>
+          <span class="block truncate text-xs font-normal text-ink-3">
+            {Permissions.label(@current_scope.user.role)}
+          </span>
+        </span>
+        <.icon name="hero-chevron-up-down-mini" class="size-4 text-ink-3" />
+      </button>
+      <div
+        id="account-menu-pop"
+        class="menu-pop full top-auto bottom-full mb-1"
+        style="display: none"
+        role="menu"
+        phx-click-away={JS.hide(to: "#account-menu-pop")}
+      >
+        <div class="menu-label truncate">{@current_scope.user.email}</div>
+        <.menu_link navigate={~p"/profile"} icon="hero-user-circle">Profile</.menu_link>
+        <.menu_link navigate={~p"/settings"} icon="hero-cog-6-tooth">Settings</.menu_link>
+        <.menu_link navigate={~p"/users/settings"} icon="hero-key">
+          Email &amp; password
+        </.menu_link>
+        <div class="menu-sep"></div>
+        <.menu_link
+          href={~p"/users/log-out"}
+          method="delete"
+          icon="hero-arrow-right-start-on-rectangle"
+          variant="destructive"
+        >
+          Log out
+        </.menu_link>
+      </div>
+    </div>
+    """
+  end
+
+  @doc "A menu entry that is a link (`.menu-item`)."
   attr :icon, :string, default: nil
   attr :variant, :string, values: ~w(default destructive), default: "default"
   attr :rest, :global, include: ~w(navigate patch href method)
@@ -542,23 +552,17 @@ defmodule RealinvoiceCloudWeb.Layouts do
   def menu_link(assigns) do
     ~H"""
     <.link
-      data-part="item"
-      tabindex="0"
-      class={[
-        "relative flex cursor-default select-none items-center rounded-xs px-2 py-1.5 text-sm",
-        "outline-hidden focus:bg-accent focus:text-accent-foreground",
-        @variant == "destructive" &&
-          "text-destructive focus:bg-destructive/10 focus:text-destructive dark:focus:bg-destructive/20"
-      ]}
+      role="menuitem"
+      class={["menu-item", @variant == "destructive" && "is-danger"]}
       {@rest}
     >
-      <span :if={@icon} class={[@icon, "mr-2 size-4 shrink-0"]} /> {render_slot(@inner_block)}
+      <.icon :if={@icon} name={@icon} /> {render_slot(@inner_block)}
     </.link>
     """
   end
 
   @doc """
-  Shows the flash group with standard titles and content.
+  Shows the flash group with standard titles and content, as toasts.
 
   ## Examples
 
@@ -567,18 +571,13 @@ defmodule RealinvoiceCloudWeb.Layouts do
   attr :flash, :map, required: true, doc: "the map of flash messages"
   attr :id, :string, default: "flash-group", doc: "the optional id of flash container"
 
-  attr :placement, :string,
-    values: ~w(bottom top),
-    default: "bottom",
-    doc: "which corner of the right edge the notices stack in"
-
   def flash_group(assigns) do
     ~H"""
-    <div id={@id} aria-live="polite">
-      <.flash kind={:info} flash={@flash} placement={@placement} />
-      <.flash kind={:error} flash={@flash} placement={@placement} />
+    <div id={@id} class="toasts" aria-live="polite">
+      <.flash kind={:info} flash={@flash} />
+      <.flash kind={:error} flash={@flash} />
+
       <.flash
-        placement={@placement}
         id="client-error"
         kind={:error}
         title={gettext("We can't find the internet")}
@@ -594,7 +593,6 @@ defmodule RealinvoiceCloudWeb.Layouts do
       </.flash>
 
       <.flash
-        placement={@placement}
         id="server-error"
         kind={:error}
         title={gettext("Something went wrong!")}
@@ -624,10 +622,12 @@ defmodule RealinvoiceCloudWeb.Layouts do
     ~H"""
     <button
       type="button"
-      class="flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+      id="theme-toggle"
+      class="btn btn-icon"
       phx-click={JS.dispatch("phx:set-theme")}
       data-phx-theme="toggle"
       aria-label="Toggle light or dark theme"
+      title="Toggle light or dark theme"
     >
       <.icon name="hero-sun" class="size-4 dark:hidden" />
       <.icon name="hero-moon" class="hidden size-4 dark:block" />

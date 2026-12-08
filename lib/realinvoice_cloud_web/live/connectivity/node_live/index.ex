@@ -163,17 +163,15 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
               <.table_header>
                 <.table_row>
                   <.sno_head />
-                  <.table_head class="font-normal text-tertiary-foreground">Name</.table_head>
+                  <.table_head icon="hero-user">Name</.table_head>
 
-                  <.table_head class="font-normal text-tertiary-foreground">Status</.table_head>
+                  <.table_head icon="hero-check-circle">Status</.table_head>
 
-                  <.table_head class="font-normal text-tertiary-foreground">Last seen</.table_head>
+                  <.table_head icon="hero-clock">Last seen</.table_head>
 
-                  <.table_head class="font-normal text-tertiary-foreground">Registered</.table_head>
+                  <.table_head>Registered</.table_head>
 
-                  <.table_head class="text-right font-normal text-tertiary-foreground">
-                    Actions
-                  </.table_head>
+                  <.table_head class="text-right">Actions</.table_head>
                 </.table_row>
               </.table_header>
 

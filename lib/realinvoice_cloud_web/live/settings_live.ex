@@ -71,7 +71,7 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
   defp profile_tab(assigns) do
     ~H"""
     <section id="settings-profile">
-      <div class="overflow-hidden rounded-xl border border-border">
+      <div class="card overflow-hidden">
         <div class="h-24 overflow-hidden">{Phoenix.HTML.raw(Banner.svg(@user))}</div>
 
         <div class="flex flex-col gap-4 px-5 pb-5 sm:flex-row sm:items-end">
@@ -211,7 +211,7 @@ defmodule RealinvoiceCloudWeb.SettingsLive do
       phx-click={JS.dispatch("phx:set-theme")}
       data-phx-theme={@theme}
       class={[
-        "group rounded-lg border border-border p-2 text-left transition hover:border-foreground/30",
+        "group card p-2 text-left transition hover:border-foreground/30",
         @selected
       ]}
     >

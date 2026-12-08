@@ -206,7 +206,7 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
 
         <p class="text-xs text-tertiary-foreground">{section_note(@section)}</p>
 
-        <div :if={@table.rows != []} class="overflow-x-auto rounded-lg border border-border">
+        <div :if={@table.rows != []} class="card overflow-hidden">
           <.table id={"report-table-#{@section}"}>
             <.table_header>
               <.table_row>
@@ -275,7 +275,7 @@ defmodule RealinvoiceCloudWeb.Gst.Gstr1Live do
 
   defp figure(assigns) do
     ~H"""
-    <div class="rounded-lg border border-border bg-card p-4">
+    <div class="card p-4">
       <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
 
       <p class="mt-1.5 text-base font-semibold tabular-nums">{@value}</p>

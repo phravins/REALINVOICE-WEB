@@ -92,26 +92,27 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Index do
       active={:items}
       title="Items"
       subtitle="The catalogue your billing desks bill against"
+      count={@count}
+      flush
     >
       <:actions>
-        <.link navigate={~p"/items/new"}>
-          <.button size="sm">
-            <.icon name="hero-plus" class="mr-1.5 size-4" /> New item
-          </.button>
-        </.link>
+        <.button navigate={~p"/items/new"} size="sm">
+          <.icon name="hero-plus" /> New item
+        </.button>
       </:actions>
 
-      <div class="space-y-3">
+      <div>
         <form
           id="item-filters"
           phx-change="filter"
           phx-submit="filter"
-          class="flex flex-wrap items-end gap-3"
+          class="viewbar-row"
         >
-          <div class="min-w-56 flex-1 space-y-1.5">
-            <.label for="filter-q">Search</.label>
-
+          <label class="search min-w-48 flex-1">
+            <.icon name="hero-magnifying-glass" />
             <.input
+              aria-label="Search"
+              class="input-sm"
               id="filter-q"
               type="text"
               name="q"
@@ -119,51 +120,50 @@ defmodule RealinvoiceCloudWeb.Catalogue.ItemLive.Index do
               placeholder="Item code or description"
               phx-debounce="300"
             />
-          </div>
+          </label>
 
-          <div class="space-y-1.5">
-            <.label for="filter-node">Node</.label>
+          <.select_input
+            aria-label="Node"
+            class="input-sm w-auto"
+            id="filter-node"
+            name="node"
+            value={@filters["node"]}
+            prompt="All nodes"
+          >
+            <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
+              {node}
+            </option>
+          </.select_input>
 
-            <.select_input id="filter-node" name="node" value={@filters["node"]} prompt="All nodes">
-              <option :for={node <- @nodes} value={node} selected={@filters["node"] == node}>
-                {node}
-              </option>
-            </.select_input>
-          </div>
-
-          <.button :if={@filtered?} type="button" variant="ghost" phx-click="clear_filters">
+          <.button :if={@filtered?} type="button" variant="ghost" size="sm" phx-click="clear_filters">
             Clear
           </.button>
         </form>
 
-        <p class="text-sm text-muted-foreground">
+        <p class="viewbar tnum text-ink-2">
           {@count} {if @count == 1, do: "item", else: "items"}
         </p>
 
-        <div :if={@count > 0} class="relative overflow-x-auto">
+        <div :if={@count > 0}>
           <.table>
             <.table_header>
               <.table_row>
                 <.sno_head />
-                <.table_head class="font-normal text-tertiary-foreground">Code</.table_head>
+                <.table_head icon="hero-hashtag">Code</.table_head>
 
-                <.table_head class="font-normal text-tertiary-foreground">Description</.table_head>
+                <.table_head icon="hero-bars-3-bottom-left">Description</.table_head>
 
-                <.table_head class="font-normal text-tertiary-foreground">HSN/SAC</.table_head>
+                <.table_head icon="hero-qr-code">HSN/SAC</.table_head>
 
-                <.table_head class="font-normal text-tertiary-foreground">UOM</.table_head>
+                <.table_head icon="hero-scale">UOM</.table_head>
 
-                <.table_head class="text-right font-normal text-tertiary-foreground">
-                  Rate
-                </.table_head>
+                <.table_head class="text-right" icon="hero-currency-rupee">Rate</.table_head>
 
-                <.table_head class="text-right font-normal text-tertiary-foreground">Tax</.table_head>
+                <.table_head class="text-right" icon="hero-receipt-percent">Tax</.table_head>
 
-                <.table_head class="text-right font-normal text-tertiary-foreground">
-                  Incl. GST
-                </.table_head>
+                <.table_head class="text-right" icon="hero-currency-rupee">Incl. GST</.table_head>
 
-                <.table_head class="font-normal text-tertiary-foreground">Node</.table_head>
+                <.table_head icon="hero-computer-desktop">Node</.table_head>
 
                 <.table_head class="w-24"><span class="sr-only">Actions</span></.table_head>
               </.table_row>

@@ -13,6 +13,11 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
   alias RealinvoiceCloud.Gst.Gstin
   alias RealinvoiceCloud.Gst.States
 
+  # The document's tables and toolbar buttons call SaladUI's components by
+  # name. The app's own `table`/`button` now draw the TransAcct kit's markup,
+  # whose `.dt` cell rules would change the printed invoice; the document must
+  # stay exactly as it prints, so it keeps SaladUI's markup.
+
   attr :invoice, :map, required: true
 
   attr :copy, :string,
@@ -157,57 +162,69 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
         <h3 class="invoice-section-label">Line items</h3>
 
         <div class="invoice-table-scroll">
-          <.table class="invoice-lines">
-            <.table_header>
-              <.table_row>
-                <.table_head class="invoice-row-number">#</.table_head>
+          <SaladUI.Table.table class="invoice-lines">
+            <SaladUI.Table.table_header>
+              <SaladUI.Table.table_row>
+                <SaladUI.Table.table_head class="invoice-row-number">#</SaladUI.Table.table_head>
 
-                <.table_head>Item &amp; description</.table_head>
+                <SaladUI.Table.table_head>Item &amp; description</SaladUI.Table.table_head>
 
-                <.table_head>HSN/SAC</.table_head>
+                <SaladUI.Table.table_head>HSN/SAC</SaladUI.Table.table_head>
 
-                <.table_head class="invoice-number">Qty</.table_head>
+                <SaladUI.Table.table_head class="invoice-number">Qty</SaladUI.Table.table_head>
 
-                <.table_head class="invoice-number">Rate</.table_head>
+                <SaladUI.Table.table_head class="invoice-number">Rate</SaladUI.Table.table_head>
 
-                <.table_head :if={@discounted?} class="invoice-number">Disc.</.table_head>
+                <SaladUI.Table.table_head :if={@discounted?} class="invoice-number">
+                  Disc.
+                </SaladUI.Table.table_head>
 
-                <.table_head class="invoice-number">GST</.table_head>
+                <SaladUI.Table.table_head class="invoice-number">GST</SaladUI.Table.table_head>
 
-                <.table_head class="invoice-number">Taxable value</.table_head>
-              </.table_row>
-            </.table_header>
+                <SaladUI.Table.table_head class="invoice-number">
+                  Taxable value
+                </SaladUI.Table.table_head>
+              </SaladUI.Table.table_row>
+            </SaladUI.Table.table_header>
 
-            <.table_body>
-              <.table_row :for={{line, index} <- Enum.with_index(@invoice.lines, 1)}>
-                <.table_cell class="invoice-row-number">{index}</.table_cell>
+            <SaladUI.Table.table_body>
+              <SaladUI.Table.table_row :for={{line, index} <- Enum.with_index(@invoice.lines, 1)}>
+                <SaladUI.Table.table_cell class="invoice-row-number">
+                  {index}
+                </SaladUI.Table.table_cell>
 
-                <.table_cell class="invoice-item">
+                <SaladUI.Table.table_cell class="invoice-item">
                   <span class="invoice-item-name">{line.item.description || line.item.item_code}</span>
                   <span class="invoice-item-code">{line.item.item_code}{if line.item.uom,
                     do: " · #{line.item.uom}"}</span>
-                </.table_cell>
+                </SaladUI.Table.table_cell>
 
-                <.table_cell class="invoice-nowrap">{Tax.line_hsn(line) || "—"}</.table_cell>
+                <SaladUI.Table.table_cell class="invoice-nowrap">
+                  {Tax.line_hsn(line) || "—"}
+                </SaladUI.Table.table_cell>
 
-                <.table_cell class="invoice-number">
+                <SaladUI.Table.table_cell class="invoice-number">
                   {qty(line.qty)}<span :if={line.item.uom} class="invoice-unit">{line.item.uom}</span>
-                </.table_cell>
+                </SaladUI.Table.table_cell>
 
-                <.table_cell class="invoice-number">{money(line.rate)}</.table_cell>
+                <SaladUI.Table.table_cell class="invoice-number">
+                  {money(line.rate)}
+                </SaladUI.Table.table_cell>
 
-                <.table_cell :if={@discounted?} class="invoice-number">
+                <SaladUI.Table.table_cell :if={@discounted?} class="invoice-number">
                   {if positive?(line.discount), do: percent(line.discount), else: "—"}
-                </.table_cell>
+                </SaladUI.Table.table_cell>
 
-                <.table_cell class="invoice-number">{percent(line.tax_rate)}</.table_cell>
+                <SaladUI.Table.table_cell class="invoice-number">
+                  {percent(line.tax_rate)}
+                </SaladUI.Table.table_cell>
 
-                <.table_cell class="invoice-number invoice-line-total">
+                <SaladUI.Table.table_cell class="invoice-number invoice-line-total">
                   {money(line.line_total)}
-                </.table_cell>
-              </.table_row>
-            </.table_body>
-          </.table>
+                </SaladUI.Table.table_cell>
+              </SaladUI.Table.table_row>
+            </SaladUI.Table.table_body>
+          </SaladUI.Table.table>
         </div>
       </section>
 
@@ -215,55 +232,87 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
         <h3 class="invoice-section-label">HSN/SAC-wise tax summary</h3>
 
         <div class="invoice-table-scroll">
-          <.table class="invoice-lines">
-            <.table_header>
-              <.table_row>
-                <.table_head>HSN/SAC</.table_head>
+          <SaladUI.Table.table class="invoice-lines">
+            <SaladUI.Table.table_header>
+              <SaladUI.Table.table_row>
+                <SaladUI.Table.table_head>HSN/SAC</SaladUI.Table.table_head>
 
-                <.table_head class="invoice-number">Taxable value</.table_head>
-
-                <%= if @inter_state? do %>
-                  <.table_head class="invoice-number">IGST rate</.table_head>
-
-                  <.table_head :if={@hsn_tax?} class="invoice-number">IGST</.table_head>
-                <% else %>
-                  <.table_head class="invoice-number">CGST rate</.table_head>
-
-                  <.table_head :if={@hsn_tax?} class="invoice-number">CGST</.table_head>
-
-                  <.table_head class="invoice-number">SGST/UTGST rate</.table_head>
-
-                  <.table_head :if={@hsn_tax?} class="invoice-number">SGST/UTGST</.table_head>
-                <% end %>
-
-                <.table_head :if={@hsn_tax?} class="invoice-number">Total tax</.table_head>
-              </.table_row>
-            </.table_header>
-
-            <.table_body>
-              <.table_row :for={row <- @hsn.rows}>
-                <.table_cell>{row.hsn_sac || "—"}</.table_cell>
-
-                <.table_cell class="invoice-number">{money(row.taxable)}</.table_cell>
+                <SaladUI.Table.table_head class="invoice-number">
+                  Taxable value
+                </SaladUI.Table.table_head>
 
                 <%= if @inter_state? do %>
-                  <.table_cell class="invoice-number">{percent(row.tax_rate)}</.table_cell>
+                  <SaladUI.Table.table_head class="invoice-number">
+                    IGST rate
+                  </SaladUI.Table.table_head>
 
-                  <.table_cell :if={@hsn_tax?} class="invoice-number">{money(row.igst)}</.table_cell>
+                  <SaladUI.Table.table_head :if={@hsn_tax?} class="invoice-number">
+                    IGST
+                  </SaladUI.Table.table_head>
                 <% else %>
-                  <.table_cell class="invoice-number">{percent(half(row.tax_rate))}</.table_cell>
+                  <SaladUI.Table.table_head class="invoice-number">
+                    CGST rate
+                  </SaladUI.Table.table_head>
 
-                  <.table_cell :if={@hsn_tax?} class="invoice-number">{money(row.cgst)}</.table_cell>
+                  <SaladUI.Table.table_head :if={@hsn_tax?} class="invoice-number">
+                    CGST
+                  </SaladUI.Table.table_head>
 
-                  <.table_cell class="invoice-number">{percent(half(row.tax_rate))}</.table_cell>
+                  <SaladUI.Table.table_head class="invoice-number">
+                    SGST/UTGST rate
+                  </SaladUI.Table.table_head>
 
-                  <.table_cell :if={@hsn_tax?} class="invoice-number">{money(row.sgst)}</.table_cell>
+                  <SaladUI.Table.table_head :if={@hsn_tax?} class="invoice-number">
+                    SGST/UTGST
+                  </SaladUI.Table.table_head>
                 <% end %>
 
-                <.table_cell :if={@hsn_tax?} class="invoice-number">{money(row.tax)}</.table_cell>
-              </.table_row>
-            </.table_body>
-          </.table>
+                <SaladUI.Table.table_head :if={@hsn_tax?} class="invoice-number">
+                  Total tax
+                </SaladUI.Table.table_head>
+              </SaladUI.Table.table_row>
+            </SaladUI.Table.table_header>
+
+            <SaladUI.Table.table_body>
+              <SaladUI.Table.table_row :for={row <- @hsn.rows}>
+                <SaladUI.Table.table_cell>{row.hsn_sac || "—"}</SaladUI.Table.table_cell>
+
+                <SaladUI.Table.table_cell class="invoice-number">
+                  {money(row.taxable)}
+                </SaladUI.Table.table_cell>
+
+                <%= if @inter_state? do %>
+                  <SaladUI.Table.table_cell class="invoice-number">
+                    {percent(row.tax_rate)}
+                  </SaladUI.Table.table_cell>
+
+                  <SaladUI.Table.table_cell :if={@hsn_tax?} class="invoice-number">
+                    {money(row.igst)}
+                  </SaladUI.Table.table_cell>
+                <% else %>
+                  <SaladUI.Table.table_cell class="invoice-number">
+                    {percent(half(row.tax_rate))}
+                  </SaladUI.Table.table_cell>
+
+                  <SaladUI.Table.table_cell :if={@hsn_tax?} class="invoice-number">
+                    {money(row.cgst)}
+                  </SaladUI.Table.table_cell>
+
+                  <SaladUI.Table.table_cell class="invoice-number">
+                    {percent(half(row.tax_rate))}
+                  </SaladUI.Table.table_cell>
+
+                  <SaladUI.Table.table_cell :if={@hsn_tax?} class="invoice-number">
+                    {money(row.sgst)}
+                  </SaladUI.Table.table_cell>
+                <% end %>
+
+                <SaladUI.Table.table_cell :if={@hsn_tax?} class="invoice-number">
+                  {money(row.tax)}
+                </SaladUI.Table.table_cell>
+              </SaladUI.Table.table_row>
+            </SaladUI.Table.table_body>
+          </SaladUI.Table.table>
         </div>
       </section>
 
@@ -342,27 +391,35 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
           Separate adjustments to this invoice. The original invoice and GST figures above remain as issued.
         </p>
 
-        <.table class="invoice-lines">
-          <.table_header>
-            <.table_row>
-              <.table_head>Credit note</.table_head><.table_head>Date</.table_head><.table_head>
+        <SaladUI.Table.table class="invoice-lines">
+          <SaladUI.Table.table_header>
+            <SaladUI.Table.table_row>
+              <SaladUI.Table.table_head>Credit note</SaladUI.Table.table_head><SaladUI.Table.table_head>
+                Date
+              </SaladUI.Table.table_head><SaladUI.Table.table_head>
                 Reason
-              </.table_head><.table_head class="invoice-number">Amount</.table_head>
-            </.table_row>
-          </.table_header>
+              </SaladUI.Table.table_head><SaladUI.Table.table_head class="invoice-number">
+                Amount
+              </SaladUI.Table.table_head>
+            </SaladUI.Table.table_row>
+          </SaladUI.Table.table_header>
 
-          <.table_body>
-            <.table_row :for={note <- @invoice.credit_notes}>
-              <.table_cell>{note.credit_note_no}</.table_cell>
+          <SaladUI.Table.table_body>
+            <SaladUI.Table.table_row :for={note <- @invoice.credit_notes}>
+              <SaladUI.Table.table_cell>{note.credit_note_no}</SaladUI.Table.table_cell>
 
-              <.table_cell class="invoice-nowrap">{date(note.date)}</.table_cell>
+              <SaladUI.Table.table_cell class="invoice-nowrap">
+                {date(note.date)}
+              </SaladUI.Table.table_cell>
 
-              <.table_cell>{note.reason || "—"}</.table_cell>
+              <SaladUI.Table.table_cell>{note.reason || "—"}</SaladUI.Table.table_cell>
 
-              <.table_cell class="invoice-number">−{money(note.grand_total)}</.table_cell>
-            </.table_row>
-          </.table_body>
-        </.table>
+              <SaladUI.Table.table_cell class="invoice-number">
+                −{money(note.grand_total)}
+              </SaladUI.Table.table_cell>
+            </SaladUI.Table.table_row>
+          </SaladUI.Table.table_body>
+        </SaladUI.Table.table>
       </section>
 
       <div class="invoice-sign-off">
@@ -475,9 +532,15 @@ defmodule RealinvoiceCloudWeb.InvoiceDocument do
           </nav>
 
           <div class="invoice-print-actions">
-            <.button id="print-invoice" type="button" variant="outline" size="sm" data-invoice-print>Print invoice</.button>
+            <SaladUI.Button.button
+              id="print-invoice"
+              type="button"
+              variant="outline"
+              size="sm"
+              data-invoice-print
+            >Print invoice</SaladUI.Button.button>
             <form method="get" action={~p"/invoices/#{@invoice}/download"}>
-              <.button id="download-invoice-pdf" type="submit" size="sm">Download PDF</.button>
+              <SaladUI.Button.button id="download-invoice-pdf" type="submit" size="sm">Download PDF</SaladUI.Button.button>
             </form>
           </div>
         </div>

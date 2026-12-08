@@ -57,7 +57,7 @@ defmodule RealinvoiceCloudWeb.Settings.CompanyLive do
     <SettingsShell.shell flash={@flash} current_scope={@current_scope} tab={:company}>
       <p
         :if={!@saved?}
-        class="mb-6 rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground"
+        class="mb-6 callout block"
       >
         These details were prefilled from the server's start-up settings. Check them and save —
         every tax invoice prints them.

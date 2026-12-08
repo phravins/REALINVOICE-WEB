@@ -111,43 +111,37 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
     >
       <div :if={@any_invoices?} class="space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <nav
-            id="range-tabs"
-            aria-label="Period"
-            class="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
-          >
+          <nav id="range-tabs" aria-label="Period" class="seg max-w-full overflow-x-auto">
             <.link
               :for={{key, _range, label} <- @ranges}
               id={"range-#{key}"}
               patch={~p"/?#{[range: key]}"}
               aria-current={@range_key == key && "page"}
               data-active={to_string(@range_key == key)}
-              class={[
-                "rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground",
-                "data-[active=true]:bg-background data-[active=true]:font-medium",
-                "data-[active=true]:text-foreground data-[active=true]:shadow-sm"
-              ]}
+              class={["seg-item whitespace-nowrap", @range_key == key && "is-on"]}
             >
               {label}
             </.link>
           </nav>
 
-          <p id="live-status" class="flex items-center gap-2 text-xs text-tertiary-foreground">
+          <p id="live-status" class="flex items-center gap-2 text-xs text-ink-3">
             <span class="live-dot size-2 rounded-full bg-chart-3" aria-hidden="true" />
             Live · updated {Calendar.strftime(@updated_at, "%H:%M:%S")} UTC
           </p>
         </div>
 
         <section id="owner-summary" aria-label="Your business at a glance">
-          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div class="stats grid-cols-2 xl:grid-cols-4">
             <.question
               id="q-billed"
+              icon="hero-document-text"
               label="Money billed"
               value={money(@summary.billed)}
               hint="net sales after credit notes"
             />
             <.question
               id="q-received"
+              icon="hero-arrow-down-left"
               label="Money received"
               value={money(@summary.received)}
               hint="counter sales + customer receipts"
@@ -155,6 +149,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             />
             <.question
               id="q-pending"
+              icon="hero-clock"
               label="Money pending"
               value={money(@summary.pending)}
               hint="customers owe you, today"
@@ -163,6 +158,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             />
             <.question
               id="q-to-pay"
+              icon="hero-arrow-up-right"
               label="Vendors to pay"
               value={money(@summary.to_pay)}
               hint={"bills received #{money_short(@summary.bills)} this period"}
@@ -170,18 +166,21 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             />
             <.question
               id="q-gst-sales"
+              icon="hero-receipt-percent"
               label="GST on sales"
               value={money(@summary.gst_sales)}
               hint="output tax, after credit notes"
             />
             <.question
               id="q-gst-purchases"
+              icon="hero-receipt-refund"
               label="GST on purchases"
               value={money(@summary.gst_purchases)}
               hint="claimable input credit"
             />
             <.question
               id="q-gst-payable"
+              icon="hero-building-library"
               label="Approx GST payable"
               value={money(@summary.gst_payable)}
               hint="estimate, not a return"
@@ -190,6 +189,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
             />
             <.question
               id="q-bills"
+              icon="hero-inbox-arrow-down"
               label="Bills received"
               value={money(@summary.bills)}
               hint="purchase bills this period"
@@ -198,7 +198,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
           </div>
         </section>
         <%!-- KPI row --%>
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="stats sm:grid-cols-2 xl:grid-cols-4">
           <.kpi
             id="kpi-revenue"
             label="Net revenue"
@@ -373,32 +373,28 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
 
   defp kpi(assigns) do
     ~H"""
-    <div id={@id} class="flex flex-col rounded-lg border border-border bg-card p-4">
+    <div id={@id} class="stat flex flex-col">
       <div class="flex items-start justify-between gap-2">
-        <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
+        <p class="stat-label">{@label}</p>
 
         <span
           :if={@delta}
           class={[
-            "inline-flex items-center gap-0.5 rounded px-1.5 text-2xs font-medium tabular-nums",
-            elem(@delta, 0) == :up && "bg-chart-3/10 text-foreground",
-            elem(@delta, 0) == :down && "bg-destructive/10 text-destructive",
-            elem(@delta, 0) == :flat && "bg-muted text-muted-foreground"
+            "tag",
+            elem(@delta, 0) == :up && "tag-green",
+            elem(@delta, 0) == :down && "tag-red",
+            elem(@delta, 0) == :flat && "tag-gray"
           ]}
           title="Against the previous period of the same length"
         >
           <.icon :if={elem(@delta, 0) == :up} name="hero-arrow-up-right" class="size-3" />
-          <.icon :if={elem(@delta, 0) == :down} name="hero-arrow-down-right" class="size-3" /> {elem(
-            @delta,
-            1
-          )}
+          <.icon :if={elem(@delta, 0) == :down} name="hero-arrow-down-right" class="size-3" />
+          {elem(@delta, 1)}
         </span>
       </div>
 
-      <p class="mt-1.5 text-xl font-semibold tabular-nums">{@value}</p>
-
-      <p :if={@hint} class="mt-0.5 text-xs text-tertiary-foreground">{@hint}</p>
-
+      <p class="stat-value">{@value}</p>
+      <p :if={@hint} class="mt-0.5 text-xs text-ink-3">{@hint}</p>
       <div :if={@inner_block != []} class="mt-3">{render_slot(@inner_block)}</div>
     </div>
     """
@@ -410,6 +406,7 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
   attr :hint, :string, default: nil
   attr :href, :string, default: nil
   attr :tone, :any, default: nil
+  attr :icon, :string, default: nil
 
   defp question(assigns) do
     ~H"""
@@ -417,18 +414,15 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
       id={@id}
       navigate={@href}
       class={[
-        "block rounded-lg border p-3 transition-colors",
-        @href && "hover:bg-accent/50",
-        @tone == :primary && "border-primary/40 bg-primary/5",
-        @tone == :attention && "border-chart-4/50",
-        @tone not in [:primary, :attention] && "border-border bg-card"
+        "stat block transition-colors",
+        @href && "hover:bg-subtle",
+        @tone == :primary && "border-brand/40 bg-brand-soft",
+        @tone == :attention && "border-warn/50"
       ]}
     >
-      <p class="text-2xs font-semibold uppercase tracking-wider text-faint-foreground">{@label}</p>
-
-      <p class="mt-1 text-base font-semibold tabular-nums">{@value}</p>
-
-      <p :if={@hint} class="text-xs text-tertiary-foreground">{@hint}</p>
+      <p class="stat-label"><.icon :if={@icon} name={@icon} />{@label}</p>
+      <p class="stat-value text-base">{@value}</p>
+      <p :if={@hint} class="text-xs text-ink-3">{@hint}</p>
     </.link>
     """
   end
@@ -439,13 +433,14 @@ defmodule RealinvoiceCloudWeb.DashboardLive do
 
   defp panel(assigns) do
     ~H"""
-    <section class="rounded-lg border border-border bg-card p-4 sm:p-5">
-      <header class="mb-4">
-        <h2 class="text-sm font-medium">{@title}</h2>
-
-        <p :if={@description} class="text-xs text-tertiary-foreground">{@description}</p>
+    <section class="card min-w-0">
+      <header class="card-head flex-col items-start justify-center gap-0 py-2">
+        <h2>{@title}</h2>
+        <p :if={@description} class="text-xs font-normal text-ink-3">{@description}</p>
       </header>
-      {render_slot(@inner_block)}
+      <%!-- Clips the chart axis labels that overhang the card edge; vertical
+      overflow stays visible so the bar tooltips can rise above it. --%>
+      <div class="overflow-x-clip p-3 sm:p-4">{render_slot(@inner_block)}</div>
     </section>
     """
   end
