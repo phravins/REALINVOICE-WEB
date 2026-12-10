@@ -16,9 +16,28 @@ defmodule RealinvoiceCloudWeb.Router do
 
   # Desk sync. Authenticated per desk (token, then signature), rate limited,
   # HTTPS only in production — see RealinvoiceCloudWeb.Plugs.RequireSyncAuth.
+  # The offline app's API: the browser's own session and CSRF token, answered
+  # in JSON (401 when signed out, never a redirect). See docs/OFFLINE.md.
+  pipeline :app_api do
+    plug :accepts, ["json"]
+    plug :fetch_session
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+    plug :fetch_current_scope_for_user
+    plug RealinvoiceCloudWeb.Plugs.RequireApiUser
+  end
+
   pipeline :sync_api do
     plug :accepts, ["json"]
     plug RealinvoiceCloudWeb.Plugs.RequireSyncAuth
+  end
+
+  scope "/app/offline", RealinvoiceCloudWeb.Offline do
+    pipe_through :app_api
+
+    get "/session", OfflineApiController, :session
+    get "/snapshot", OfflineApiController, :snapshot
+    post "/push", OfflineApiController, :push
   end
 
   scope "/api/sync", RealinvoiceCloudWeb.Api do
@@ -80,6 +99,7 @@ defmodule RealinvoiceCloudWeb.Router do
       live "/receipts/new", Sales.ReceiptLive.New, :new
       live "/customers", Sales.CustomerLive.Index, :index
       live "/customers/new", Sales.CustomerLive.Form, :new
+      live "/customers/duplicates", Sales.CustomerLive.Duplicates, :index
       live "/customers/:id", Sales.CustomerLive.Show, :show
       live "/customers/:id/edit", Sales.CustomerLive.Form, :edit
 
@@ -135,6 +155,10 @@ defmodule RealinvoiceCloudWeb.Router do
     end
 
     post "/users/log-in", UserSessionController, :create
+
+    # The offline app's shell. Holds no data, so it needs no login; see
+    # RealinvoiceCloudWeb.Offline.OfflineController.
+    get "/offline", Offline.OfflineController, :show
     delete "/users/log-out", UserSessionController, :delete
   end
 end

@@ -250,6 +250,28 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
   defp apply_catalogue(node, r) do
     schema = Map.fetch!(@catalogue, r.table)
     existing = Repo.get_by(schema, uid: r.uid)
+
+    case existing == nil && merged_into(r) do
+      %Customer{} = kept ->
+        # The owner merged this record into another. A desk still sending it is
+        # behind: never bring it back; its bills already land on the kept one.
+        {"kept", truncate("merged in the office into #{kept.name}")}
+
+      _ ->
+        merge_catalogue(node, r, schema, existing)
+    end
+  end
+
+  defp merged_into(%{table: "customers", uid: uid}) do
+    case Sales.customer_for_uid(uid) do
+      %Customer{uid: ^uid} -> nil
+      other -> other
+    end
+  end
+
+  defp merged_into(_r), do: nil
+
+  defp merge_catalogue(node, r, schema, existing) do
     local = Journal.local_stamp(r.table, existing || r.uid)
 
     case Merge.decide(r.table, local, r.stamp, r.op) do
@@ -457,7 +479,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
   end
 
   defp names_parent?(payload, key, header) do
-    case Ecto.UUID.cast(payload[key <> "_uid"]) do
+    case Ecto.UUID.cast(parent_uid(payload, key)) do
       {:ok, uid} -> uid == header.uid
       :error -> int(payload[key <> "_id"]) == header.row_id
     end
@@ -521,7 +543,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
   # desk's own row id, looked up among the rows this desk has pushed. Never by
   # one of this server's ids.
   defp resolve(node, payload, key, table, schema) do
-    uid_value = payload[key <> "_uid"]
+    uid_value = parent_uid(payload, key)
     local_id = int(payload[key <> "_id"])
 
     uid =
@@ -532,11 +554,35 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
 
     record = uid && Repo.one(from x in schema, where: x.uid == ^uid, select: x.id)
 
+    # A customer the owner merged away is reached through its alias.
+    record =
+      case {record, schema, uid} do
+        {nil, Customer, uid} when is_binary(uid) ->
+          case Sales.customer_for_uid(uid) do
+            %Customer{id: id} -> id
+            nil -> nil
+          end
+
+        _ ->
+          record
+      end
+
     cond do
       record -> {:ok, record}
       is_nil(uid_value) and is_nil(local_id) -> {:ok, nil}
       true -> {:wait, "its #{String.replace(key, "_", " ")} has not reached this server yet"}
     end
+  end
+
+  # The desktop writes each foreign key's uid beside it, named after the column:
+  # `customer_id` travels with `customer_id_uid`. `customer_uid` is read too.
+  defp parent_uid(payload, key) do
+    Enum.find_value([key <> "_id_uid", key <> "_uid"], fn name ->
+      case payload[name] do
+        value when is_binary(value) and value != "" -> value
+        _ -> nil
+      end
+    end)
   end
 
   defp uid_for(node, table, row_id) do

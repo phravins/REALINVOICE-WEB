@@ -175,6 +175,94 @@ defmodule RealinvoiceCloudWeb.SecurityTest do
     end
   end
 
+  describe "merging customers" do
+    test "only the owner can merge, from the page or the context" do
+      c1 = RealinvoiceCloud.BillingFixtures.customer_fixture(%{name: "One", mobile: "9840055555"})
+      c2 = RealinvoiceCloud.BillingFixtures.customer_fixture(%{name: "Two", mobile: "9840055555"})
+      billing = user_fixture(%{role: "billing"})
+
+      {:ok, lv, _html} = build_conn() |> log_in_user(billing) |> live("/customers/duplicates")
+      refute has_element?(lv, "#keep-#{c1.id}")
+
+      # A forged event from a billing user's page is refused by the context.
+      render_hook(lv, "keep", %{"id" => to_string(c1.id), "mobile" => "9840055555"})
+      assert Repo.get(RealinvoiceCloud.Sales.Customer, c2.id)
+      assert Repo.get(RealinvoiceCloud.Sales.Customer, c1.id)
+    end
+  end
+
+  describe "offline mode" do
+    defp offline_conn(role) do
+      user = user_fixture(%{role: role})
+      conn = build_conn() |> log_in_user(user)
+      %{"csrf_token" => token} = conn |> get("/app/offline/session") |> json_response(200)
+
+      {conn |> recycle() |> log_in_user(user) |> Plug.Conn.put_req_header("x-csrf-token", token),
+       user}
+    end
+
+    test "a role's offline copy holds only what that role may see" do
+      RealinvoiceCloud.BillingFixtures.invoice_fixture()
+      {conn, _} = offline_conn("purchase")
+
+      snap = conn |> get("/app/offline/snapshot") |> json_response(200)
+      refute Map.has_key?(snap, "customers")
+      refute Map.has_key?(snap, "invoices")
+      refute Map.has_key?(snap, "receipts")
+    end
+
+    test "one user cannot reach a record another user created offline" do
+      {conn_a, _} = offline_conn("billing")
+      {conn_b, _} = offline_conn("billing")
+      op_id = Ecto.UUID.generate()
+
+      [%{"status" => "applied"}] =
+        conn_a
+        |> post("/app/offline/push", %{
+          "ops" => [
+            %{
+              "op_id" => op_id,
+              "kind" => "customer.create",
+              "payload" => %{"name" => "A's customer", "mobile" => "9000000123"}
+            }
+          ]
+        })
+        |> json_response(200)
+        |> Map.fetch!("results")
+
+      # B names A's operation to edit the record it created.
+      [result] =
+        conn_b
+        |> post("/app/offline/push", %{
+          "ops" => [
+            %{
+              "op_id" => Ecto.UUID.generate(),
+              "kind" => "customer.update",
+              "payload" => %{"ref" => op_id, "name" => "Taken over"}
+            }
+          ]
+        })
+        |> json_response(200)
+        |> Map.fetch!("results")
+
+      assert result["status"] == "waiting"
+
+      assert Repo.get_by!(RealinvoiceCloud.Sales.Customer, mobile: "9000000123").name ==
+               "A's customer"
+    end
+
+    test "the offline shell carries no business data and no inline script" do
+      RealinvoiceCloud.BillingFixtures.customer_fixture(%{name: "Should Not Leak"})
+      user = user_fixture()
+      html = build_conn() |> log_in_user(user) |> get("/offline") |> html_response(200)
+
+      refute html =~ "Should Not Leak"
+      refute html =~ user.email
+      scripts = html |> LazyHTML.from_document() |> LazyHTML.query("script")
+      for script <- scripts, do: assert([_src] = LazyHTML.attribute(script, "src"))
+    end
+  end
+
   describe "two-way desk sync (v2)" do
     setup do
       {pos1, token1} = RealinvoiceCloud.NodesFixtures.node_with_token(%{name: "SEC-01"})

@@ -219,9 +219,11 @@ waits as `pending` until its lines' `taxable_value`s (credit notes:
 `line_total`s) add up to its `subtotal`, to the paisa per line. Then the whole
 document is stored in one transaction, with the desk's GST figures exactly as
 sent. A document also waits while its customer, original invoice or an item
-has not reached the server. Sending `customer_uid`, `item_uid`,
-`invoice_uid`, `credit_note_uid` or `original_invoice_uid` alongside the local
-id lets the server resolve a record this desk received from elsewhere.
+has not reached the server. Sending the parent's uid beside its local id lets
+the server resolve a record this desk received from elsewhere. The desktop
+names it after the column (`customer_id_uid`, `item_id_uid`, `invoice_id_uid`,
+`original_invoice_id_uid`, `credit_note_id_uid`); `customer_uid`-style names
+are read too.
 
 Tables the server does not model yet (payments, stock movements, purchases,
 quotations, price lists) are kept as sent. The catalogue-class ones are relayed
@@ -282,3 +284,19 @@ Row payloads use the desktop's field names:
 | `items` | uid, item_code, description, rate, tax_rate, uom, barcode, hsn_sac |
 | `invoice_cancellations` | uid, invoice_uid, invoice_no, cancelled_at, reason |
 | price lists, quotations | as the desk that wrote them sent them |
+
+### Customers merged in the office
+
+Desks each keep their own customer records, so one person can arrive twice under
+one mobile. The owner merges them on the web (Customers → Possible duplicates,
+`Sales.merge_customers/3`); nothing is merged automatically. A merge:
+
+* moves the merged-away record's invoices and receipts to the kept one;
+* records its uid in `customer_aliases`, so a desk that still names it (as
+  `customer_id_uid`, or by its local id) lands its bills on the kept record;
+* deletes it with a tombstone and journals the kept record, so every desk drops
+  one and holds the other. A desk edit to the merged-away uid is answered
+  `kept` ("merged in the office into …") and never brings it back.
+
+The desktop app keeps a merged-away record its own bills point at, and adopts the
+kept record's uid for it when that record arrives under the same mobile.

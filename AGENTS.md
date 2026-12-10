@@ -24,6 +24,7 @@ lib/realinvoice_cloud/
   exports/       Csv, Registers, Backup
   analytics/     Dashboard, Ageing
   documents/     InvoicePdf, Attachments (private file storage)
+  offline/       Offline (the PWA's snapshot and outbox replay), Op
 lib/realinvoice_cloud_web/
   live/{sales,purchases,catalogue,gst,reports,settings,connectivity}/…
   controllers/{api,documents,exports}/…   plugs/…   components/…
@@ -117,10 +118,34 @@ Put new code in the folder of its domain. Module names match their paths.
   `Journal.record!/3` (deletions with `Journal.tombstone!/5`) inside its
   transaction. Office writes are stamped with `Journal.stamp_office/1`. A new
   write path to customers or items needs both, or desks silently miss it.
+- **Duplicate customers are merged by the owner, never by the sync**
+  (`Sales.merge_customers/3`): documents move, the old uid becomes a
+  `customer_aliases` row, and the merged-away record is tombstoned and the kept
+  one journaled. Anything that resolves a customer by uid goes through
+  `Sales.customer_for_uid/1` so aliases are honoured.
 - The v2 stamp's origin is the authenticated desk's name, and a stamp is
   never more than 5 minutes ahead of the server. In v2, parents are found by
   `*_uid`, or by the desk's local id among rows *that desk* pushed
   (`sync_inbox`). Never use one of this server's ids from a payload.
+
+### Offline mode (PWA, see `docs/OFFLINE.md`)
+
+- **Offline writes go only through `Offline.apply_ops/2`**, which runs the same
+  office context functions the online pages use, with the user's own
+  `%Scope{}`. Never add an offline path that writes a business table directly.
+  A new offline operation kind needs a context function that authorises,
+  audits and checks the period lock — the same three-times rule.
+- An applied operation is recorded in `offline_ops` in the write's transaction;
+  `*_ref` references resolve only among the **same user's** operations.
+- The snapshot is **role-filtered on the server**: a block the role may not
+  view is absent. Never send more than the role may see "because the UI hides it".
+- **The service worker never caches signed-in HTML or API answers.** Only the
+  `/offline` shell and static files. The shell holds no data.
+- **Sign-out erases the device copy** (client wipe + `Clear-Site-Data`); a 401
+  from `/app/offline/*` erases it too. Keep both.
+- The offline UI (`assets/js/offline.js`) builds DOM nodes and text nodes, never
+  HTML strings, and uses the kit's classes. Icon classes are written out in full
+  (`"hero-plus"`) so Tailwind generates them.
 
 ### UI conventions
 

@@ -4,6 +4,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/realinvoice_cloud"
 import topbar from "../vendor/topbar"
+import {startOfflineBridge} from "./offline_bridge"
 
 // Printed documents load this bundle without a CSRF meta tag (they hold no
 // LiveView), so the lookup must not throw there.
@@ -20,6 +21,9 @@ window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
 liveSocket.connect()
 window.liveSocket = liveSocket
+
+// Offline mode: service worker, this device's copy, and erasing it at sign-out.
+startOfflineBridge()
 
 // The standalone invoice print view shares this bundle with LiveView pages.
 document.addEventListener("click", event => {

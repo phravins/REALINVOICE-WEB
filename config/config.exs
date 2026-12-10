@@ -35,7 +35,14 @@ config :esbuild,
   version: "0.25.4",
   realinvoice_cloud: [
     args:
-      ~w(js/app.js js/theme.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+      ~w(js/app.js js/theme.js js/offline.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+    cd: Path.expand("../assets", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ],
+  # The service worker is served from the site root (/sw.js) so that it can
+  # control every page; see docs/OFFLINE.md.
+  realinvoice_cloud_sw: [
+    args: ~w(js/sw.js --bundle --target=es2022 --outfile=../priv/static/sw.js),
     cd: Path.expand("../assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]
@@ -80,6 +87,6 @@ config :phoenix, :json_library, Jason
 # as substrings of the key, so "token" covers `user[token]`.
 config :phoenix,
        :filter_parameters,
-       ~w(password token secret signature authorization gstin pan rows)
+       ~w(password token secret signature authorization gstin pan rows ops)
 
 import_config "#{config_env()}.exs"

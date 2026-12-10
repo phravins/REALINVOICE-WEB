@@ -71,10 +71,16 @@ defmodule RealinvoiceCloud.MixProject do
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
-      "assets.build": ["compile", "tailwind realinvoice_cloud", "esbuild realinvoice_cloud"],
+      "assets.build": [
+        "compile",
+        "tailwind realinvoice_cloud",
+        "esbuild realinvoice_cloud",
+        "esbuild realinvoice_cloud_sw"
+      ],
       "assets.deploy": [
         "tailwind realinvoice_cloud --minify",
         "esbuild realinvoice_cloud --minify",
+        "esbuild realinvoice_cloud_sw --minify",
         "phx.digest"
       ],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]

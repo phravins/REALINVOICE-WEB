@@ -855,6 +855,171 @@ defmodule RealinvoiceCloud.Sales do
     end
   end
 
+  ## Duplicate customers
+
+  @doc """
+  Customers that share a mobile number, grouped — the records two billing desks
+  (or a desk and the office) each made for what is probably one person.
+
+  Compared on the last ten digits, so "+91 98400 11111" and "9840011111" are
+  the same number. Each record carries how many invoices and receipts name it,
+  so the person merging can see which one is in use. Largest groups first.
+  """
+  def duplicate_customer_groups do
+    receipt_counts =
+      from r in RealinvoiceCloud.Sales.Receipt,
+        group_by: r.customer_id,
+        select: %{customer_id: r.customer_id, n: count(r.id)}
+
+    invoice_counts =
+      from i in Invoice,
+        group_by: i.customer_id,
+        select: %{customer_id: i.customer_id, n: count(i.id)}
+
+    Customer
+    |> where([c], not is_nil(c.mobile) and c.mobile != "")
+    |> join(:left, [c], ic in subquery(invoice_counts), on: ic.customer_id == c.id)
+    |> join(:left, [c], rc in subquery(receipt_counts), on: rc.customer_id == c.id)
+    |> select([c, ic, rc], {c, coalesce(ic.n, 0), coalesce(rc.n, 0)})
+    |> order_by([c], asc: c.id)
+    |> Repo.all()
+    |> Enum.group_by(fn {c, _, _} -> mobile_key(c.mobile) end)
+    |> Enum.filter(fn {key, records} -> key != "" and length(records) > 1 end)
+    |> Enum.map(fn {key, records} ->
+      %{
+        mobile: key,
+        customers:
+          Enum.map(records, fn {c, invoices, receipts} ->
+            %{customer: c, invoices: invoices, receipts: receipts}
+          end)
+      }
+    end)
+    |> Enum.sort_by(&{-length(&1.customers), &1.mobile})
+  end
+
+  @doc "How many groups of possible duplicates there are."
+  def duplicate_customer_count, do: length(duplicate_customer_groups())
+
+  @doc false
+  def mobile_key(nil), do: ""
+
+  def mobile_key(mobile) do
+    mobile |> String.replace(~r/\D/, "") |> String.slice(-10, 10)
+  end
+
+  @doc """
+  Merges `loser` into `survivor`: one customer, kept, carrying the other's
+  invoices and receipts. Owner only, audited.
+
+    * Every invoice and receipt that named the loser names the survivor.
+    * Blank fields on the survivor (GSTIN, PAN, address, email, credit days)
+      are filled from the loser; nothing the survivor already says is changed.
+    * The loser's uid becomes an alias of the survivor, so a billing desk that
+      still names it lands its bills on the survivor
+      (`RealinvoiceCloud.Connectivity.DeskIngest`).
+    * The loser is deleted and the deletion journaled, and the survivor
+      journaled, so every desk drops one and holds the other (a desk keeps a
+      record its own bills point at, and adopts the survivor's identity for it).
+
+  Refused when either document set has anything dated in a locked period —
+  moving a locked document to another customer is editing it.
+  """
+  def merge_customers(%Scope{} = scope, %Customer{} = survivor, %Customer{} = loser) do
+    loser_dates =
+      Repo.all(from i in Invoice, where: i.customer_id == ^loser.id, select: i.date) ++
+        Repo.all(
+          from r in RealinvoiceCloud.Sales.Receipt,
+            where: r.customer_id == ^loser.id,
+            select: r.date
+        )
+
+    cond do
+      Permissions.authorize(scope, :delete_records) != :ok ->
+        {:error, :forbidden}
+
+      survivor.id == loser.id ->
+        {:error, :same_customer}
+
+      Company.ensure_open(loser_dates) != :ok ->
+        {:error, :period_locked}
+
+      true ->
+        Repo.transact(fn ->
+          {invoices, _} =
+            Repo.update_all(from(i in Invoice, where: i.customer_id == ^loser.id),
+              set: [customer_id: survivor.id]
+            )
+
+          {receipts, _} =
+            Repo.update_all(
+              from(r in RealinvoiceCloud.Sales.Receipt, where: r.customer_id == ^loser.id),
+              set: [customer_id: survivor.id]
+            )
+
+          filled =
+            ~w(gstin pan address email credit_days place_of_supply)a
+            |> Enum.filter(&(blank?(Map.get(survivor, &1)) and not blank?(Map.get(loser, &1))))
+            |> Map.new(&{&1, Map.get(loser, &1)})
+
+          with {:ok, kept} <-
+                 survivor
+                 |> Ecto.Changeset.change(filled)
+                 |> Journal.stamp_office()
+                 |> Repo.update(),
+               {:ok, _alias} <-
+                 Repo.insert(%RealinvoiceCloud.Sales.CustomerAlias{
+                   old_uid: loser.uid,
+                   old_name: loser.name,
+                   customer_id: kept.id
+                 }),
+               # Anything that already pointed at the loser's uid points at the survivor.
+               {_, _} <-
+                 Repo.update_all(
+                   from(a in RealinvoiceCloud.Sales.CustomerAlias,
+                     where: a.customer_id == ^loser.id
+                   ),
+                   set: [customer_id: kept.id]
+                 ),
+               {:ok, _deleted} <- Repo.delete(loser) do
+            Journal.tombstone!(
+              "customers",
+              loser.uid,
+              {Journal.now_ms(), Journal.office()},
+              "merged into #{kept.name}"
+            )
+
+            Journal.record!("customers", kept.uid)
+
+            Audit.record!(scope, "customer.merge", kept,
+              summary:
+                "Merged #{loser.name} into #{kept.name}: #{invoices} invoices, #{receipts} receipts moved",
+              changes: %{merged_uid: loser.uid, filled: Map.keys(filled)}
+            )
+
+            {:ok, kept}
+          end
+        end)
+    end
+  end
+
+  @doc """
+  The customer a uid stands for now: the customer with that uid, or the one a
+  merged-away record with that uid was merged into. `nil` when neither.
+  """
+  def customer_for_uid(uid) do
+    Repo.get_by(Customer, uid: uid) ||
+      Repo.one(
+        from a in RealinvoiceCloud.Sales.CustomerAlias,
+          join: c in assoc(a, :customer),
+          where: a.old_uid == ^uid,
+          select: c
+      )
+  end
+
+  defp blank?(nil), do: true
+  defp blank?(""), do: true
+  defp blank?(_), do: false
+
   ## A person's own work, for their profile
 
   @doc """

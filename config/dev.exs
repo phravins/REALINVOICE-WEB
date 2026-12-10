@@ -20,6 +20,7 @@ config :realinvoice_cloud, RealinvoiceCloudWeb.Endpoint,
   secret_key_base: "h43KyqTAyrJvqRWAbeFpsHNpDfcdHgBxvqe4DWYCBBaV2ipm3tTcz4mMnzyi2SMa",
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:realinvoice_cloud, ~w(--sourcemap=inline --watch)]},
+    esbuild_sw: {Esbuild, :install_and_run, [:realinvoice_cloud_sw, ~w(--watch)]},
     tailwind: {Tailwind, :install_and_run, [:realinvoice_cloud, ~w(--watch)]}
   ]
 
