@@ -111,6 +111,31 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
     end
   end
 
+  def handle_event(event, %{"id" => id}, socket) when event in ["pause", "resume"] do
+    node = Nodes.get_node!(id)
+    scope = socket.assigns.current_scope
+
+    result =
+      if event == "pause",
+        do: Nodes.pause_node(scope, node),
+        else: Nodes.resume_node(scope, node)
+
+    # Said in terms of what the desk does, not what the row says: "stops sending" is
+    # the thing somebody is deciding about, and it is deliberately NOT the language
+    # used for revoking, which takes the credentials away.
+    message =
+      if event == "pause",
+        do:
+          "#{node.name} will stop sending until you turn it back on. " <>
+            "Its credentials are untouched, and it keeps billing on its own.",
+        else: "#{node.name} will sync again."
+
+    case result do
+      {:ok, _node} -> {:noreply, socket |> put_flash(:info, message) |> load_nodes()}
+      {:error, reason} -> {:noreply, put_flash(socket, :error, refusal(reason))}
+    end
+  end
+
   def handle_event("signing_mode", %{"id" => id, "mode" => mode}, socket) do
     node = Nodes.get_node!(id)
 
@@ -192,9 +217,23 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
                   </.table_cell>
 
                   <.table_cell class="align-middle">
-                    <.badge variant={if node.status == "active", do: "secondary", else: "outline"}>
-                      {node.status}
-                    </.badge>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <.badge variant={if node.status == "active", do: "secondary", else: "outline"}>
+                        {node.status}
+                      </.badge>
+                      <%!-- Beside the status rather than replacing it: a paused desk is
+                            still active, and conflating the two would make "paused" look
+                            like its credentials had been taken away. --%>
+                      <.badge
+                        :if={node.sync_paused}
+                        variant="outline"
+                        title={
+                          "Paused#{if node.sync_paused_at, do: " " <> datetime(node.sync_paused_at), else: ""}. Its credentials are untouched and it keeps billing on its own."
+                        }
+                      >
+                        paused
+                      </.badge>
+                    </div>
                   </.table_cell>
 
                   <.table_cell class="whitespace-nowrap align-middle">
@@ -233,6 +272,28 @@ defmodule RealinvoiceCloudWeb.Connectivity.NodeLive.Index do
                         data-confirm-ok="Rotate credentials"
                       >
                         Rotate credentials
+                      </.button>
+
+                      <.button
+                        :if={node.status == "active" and not node.sync_paused}
+                        variant="ghost"
+                        size="sm"
+                        phx-click="pause"
+                        phx-value-id={node.id}
+                        data-confirm={"Pause #{node.name}? It stops sending until you turn it back on. Its credentials are untouched and it keeps billing on its own."}
+                        data-confirm-ok="Pause"
+                      >
+                        Pause syncing
+                      </.button>
+
+                      <.button
+                        :if={node.status == "active" and node.sync_paused}
+                        variant="ghost"
+                        size="sm"
+                        phx-click="resume"
+                        phx-value-id={node.id}
+                      >
+                        Resume syncing
                       </.button>
 
                       <.button
