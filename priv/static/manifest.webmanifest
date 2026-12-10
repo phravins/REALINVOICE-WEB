@@ -1,0 +1,21 @@
+{
+  "name": "RealInvoice",
+  "short_name": "RealInvoice",
+  "description": "Invoices, receipts, purchases and GST for your business — keeps working offline.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fdfcfa",
+  "theme_color": "#fdfcfa",
+  "icons": [
+    {"src": "/images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/images/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "/images/realinvoice-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ],
+  "shortcuts": [
+    {"name": "New invoice", "url": "/invoices/new", "icons": [{"src": "/images/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Customers", "url": "/customers", "icons": [{"src": "/images/icon-192.png", "sizes": "192x192"}]}
+  ]
+}

@@ -55,6 +55,10 @@ defmodule RealinvoiceCloudWeb.UserAuth do
     conn
     |> renew_session(nil)
     |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
+    # The offline app keeps a copy of business data on this device. Signing out
+    # erases it (and the offline caches) in browsers that honour this header;
+    # the app also wipes itself before the request is sent.
+    |> put_resp_header("clear-site-data", ~s("cache", "storage"))
     |> redirect(to: ~p"/")
   end
 
