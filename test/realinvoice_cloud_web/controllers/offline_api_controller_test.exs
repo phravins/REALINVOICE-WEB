@@ -303,6 +303,110 @@ defmodule RealinvoiceCloudWeb.OfflineApiControllerTest do
     end
   end
 
+  describe "purchases" do
+    test "purchase staff get vendors, categories, bills and payments — and no sales" do
+      vendor = vendor_fixture(%{name: "Sri Murugan Cables"})
+      bill_fixture(%{vendor: vendor})
+      customer_fixture()
+      {conn, _} = signed_in("purchase")
+
+      snap = conn |> get(~p"/app/offline/snapshot") |> json_response(200)
+      assert Enum.any?(snap["vendors"], &(&1["name"] == "Sri Murugan Cables"))
+      assert [_ | _] = snap["categories"]
+      assert [%{"vendor_name" => "Sri Murugan Cables", "lines" => [_ | _]} | _] = snap["bills"]
+      assert snap["vendor_payments"] == []
+      refute Map.has_key?(snap, "customers")
+      refute Map.has_key?(snap, "invoices")
+    end
+
+    test "billing staff get no purchases" do
+      bill_fixture()
+      {conn, _} = signed_in("billing")
+      snap = conn |> get(~p"/app/offline/snapshot") |> json_response(200)
+      refute Map.has_key?(snap, "bills")
+      refute Map.has_key?(snap, "vendors")
+    end
+
+    test "an offline vendor, a bill from them and a payment are saved in order" do
+      category = category_fixture()
+      {conn, _} = signed_in("purchase")
+      vendor_op = op("vendor.create", %{"name" => "Offline Supplies", "state" => "Karnataka"})
+
+      bill_op =
+        op("bill.create", %{
+          "vendor_ref" => vendor_op["op_id"],
+          "bill_no" => "OS-118",
+          "bill_date" => Date.to_iso8601(Date.utc_today()),
+          "lines" => [
+            %{
+              "category_id" => category.id,
+              "description" => "Cat6 cable",
+              "qty" => "2",
+              "rate" => "1000",
+              "tax_rate" => "18"
+            }
+          ]
+        })
+
+      payment_op =
+        op("payment.create", %{
+          "vendor_ref" => vendor_op["op_id"],
+          "date" => Date.to_iso8601(Date.utc_today()),
+          "mode" => "UPI",
+          "amount" => "1000",
+          "allocations" => [%{"bill_ref" => bill_op["op_id"], "amount" => "1000"}]
+        })
+
+      [v, b, p] = send_ops(conn, [vendor_op, bill_op, payment_op])
+      assert v["status"] == "applied"
+      assert b["status"] == "applied", inspect(b)
+      assert p["status"] == "applied", inspect(p)
+
+      bill = Repo.get!(RealinvoiceCloud.Purchases.PurchaseBill, b["record"]["id"])
+      assert bill.reference
+      # Inter-state vendor: priced by the server, IGST on 2 × 1000.
+      assert Decimal.equal?(bill.igst, Decimal.new("360.00"))
+      assert b["record"]["reference"] == bill.reference
+      assert Decimal.equal?(Decimal.new(b["record"]["outstanding"]), Decimal.new("2360.00"))
+      assert Decimal.equal?(Decimal.new(p["record"]["amount"]), Decimal.new("1000"))
+    end
+
+    test "a bill without lines, or billing staff's purchase, is refused" do
+      {conn, _} = signed_in("billing")
+      vendor = vendor_fixture()
+
+      [refused] =
+        send_ops(conn, [
+          op("bill.create", %{
+            "vendor_id" => vendor.id,
+            "bill_no" => "X",
+            "bill_date" => Date.to_iso8601(Date.utc_today()),
+            "lines" => [
+              %{
+                "category_id" => category_fixture().id,
+                "description" => "x",
+                "qty" => "1",
+                "rate" => "1",
+                "tax_rate" => "18"
+              }
+            ]
+          })
+        ])
+
+      assert refused["status"] == "rejected"
+      assert hd(refused["errors"]["base"]) =~ "role"
+
+      {conn, _} = signed_in("purchase")
+
+      [no_lines] =
+        send_ops(conn, [
+          op("bill.create", %{"vendor_id" => vendor.id, "bill_no" => "Y", "lines" => []})
+        ])
+
+      assert no_lines["status"] == "rejected"
+    end
+  end
+
   test "signing out tells the browser to erase what it holds" do
     user = user_fixture()
     conn = build_conn() |> log_in_user(user) |> delete(~p"/users/log-out")

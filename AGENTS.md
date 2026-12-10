@@ -118,6 +118,11 @@ Put new code in the folder of its domain. Module names match their paths.
   `Journal.record!/3` (deletions with `Journal.tombstone!/5`) inside its
   transaction. Office writes are stamped with `Journal.stamp_office/1`. A new
   write path to customers or items needs both, or desks silently miss it.
+- **Duplicate customers are merged by the owner, never by the sync**
+  (`Sales.merge_customers/3`): documents move, the old uid becomes a
+  `customer_aliases` row, and the merged-away record is tombstoned and the kept
+  one journaled. Anything that resolves a customer by uid goes through
+  `Sales.customer_for_uid/1` so aliases are honoured.
 - The v2 stamp's origin is the authenticated desk's name, and a stamp is
   never more than 5 minutes ahead of the server. In v2, parents are found by
   `*_uid`, or by the desk's local id among rows *that desk* pushed

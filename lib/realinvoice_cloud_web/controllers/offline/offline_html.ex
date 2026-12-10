@@ -12,6 +12,9 @@ defmodule RealinvoiceCloudWeb.Offline.OfflineHTML do
     {"receipts", "Receipts (money in)", "hero-arrow-down-left"},
     {"customers", "Customers", "hero-users"},
     {"items", "Items & services", "hero-cube"},
+    {"bills", "Purchase bills", "hero-inbox-arrow-down"},
+    {"payments", "Payments (money out)", "hero-arrow-up-right"},
+    {"vendors", "Vendors", "hero-building-storefront"},
     {"issues", "Waiting to send", "hero-arrow-path"}
   ]
 

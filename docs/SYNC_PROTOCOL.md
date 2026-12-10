@@ -284,3 +284,19 @@ Row payloads use the desktop's field names:
 | `items` | uid, item_code, description, rate, tax_rate, uom, barcode, hsn_sac |
 | `invoice_cancellations` | uid, invoice_uid, invoice_no, cancelled_at, reason |
 | price lists, quotations | as the desk that wrote them sent them |
+
+### Customers merged in the office
+
+Desks each keep their own customer records, so one person can arrive twice under
+one mobile. The owner merges them on the web (Customers → Possible duplicates,
+`Sales.merge_customers/3`); nothing is merged automatically. A merge:
+
+* moves the merged-away record's invoices and receipts to the kept one;
+* records its uid in `customer_aliases`, so a desk that still names it (as
+  `customer_id_uid`, or by its local id) lands its bills on the kept record;
+* deletes it with a tombstone and journals the kept record, so every desk drops
+  one and holds the other. A desk edit to the merged-away uid is answered
+  `kept` ("merged in the office into …") and never brings it back.
+
+The desktop app keeps a merged-away record its own bills point at, and adopts the
+kept record's uid for it when that record arrives under the same mobile.

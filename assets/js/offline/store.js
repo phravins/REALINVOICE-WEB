@@ -6,8 +6,11 @@
 // the whole database; so does a different person signing in on this browser.
 
 const NAME = "realinvoice"
-const VERSION = 1
-export const RECORDS = ["customers", "items", "invoices", "receipts"]
+// Version 2 added the purchase stores; opening an older copy adds them and keeps
+// what it held.
+const VERSION = 2
+export const RECORDS = ["customers", "items", "invoices", "receipts",
+  "vendors", "categories", "bills", "vendor_payments"]
 
 let opening = null
 
@@ -26,9 +29,11 @@ export function open() {
     const request = indexedDB.open(NAME, VERSION)
     request.onupgradeneeded = () => {
       const db = request.result
-      for (const name of RECORDS) db.createObjectStore(name, {keyPath: "key"})
-      db.createObjectStore("outbox", {keyPath: "seq", autoIncrement: true})
-      db.createObjectStore("meta", {keyPath: "k"})
+      for (const name of RECORDS) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, {keyPath: "key"})
+      }
+      if (!db.objectStoreNames.contains("outbox")) db.createObjectStore("outbox", {keyPath: "seq", autoIncrement: true})
+      if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", {keyPath: "k"})
     }
     request.onsuccess = () => {
       const db = request.result

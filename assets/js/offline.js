@@ -11,8 +11,8 @@
 
 import * as store from "./offline/store"
 import * as sync from "./offline/sync"
-import {STATES, SLABS, UNITS, INVOICE_PAYMENT_TYPES, RECEIPT_MODES, estimate, gstinShapeOk,
-  money, today} from "./offline/gst"
+import {STATES, SLABS, UNITS, INVOICE_PAYMENT_TYPES, RECEIPT_MODES, VENDOR_PAYMENT_MODES, estimate,
+  gstinShapeOk, money, today} from "./offline/gst"
 
 const app = document.getElementById("offline-app")
 const titleEl = document.getElementById("offline-title")
@@ -222,7 +222,9 @@ const views = {
   async issues() {
     const ops = (await store.all("outbox")).sort((a, b) => a.seq - b.seq)
     setTitle("Waiting to send", ops.length)
-    const label = {"customer.create": "New customer", "customer.update": "Customer edit",
+    const label = {"vendor.create": "New vendor", "vendor.update": "Vendor edit",
+      "bill.create": "New purchase bill", "payment.create": "New vendor payment",
+      "customer.create": "New customer", "customer.update": "Customer edit",
       "item.create": "New item", "item.update": "Item edit", "invoice.create": "New invoice",
       "receipt.create": "New receipt"}
 
@@ -233,7 +235,7 @@ const views = {
             await store.put("outbox", {...op, status: "pending", force: true, server: null}); trySync(); render()
           }}, "Keep mine"),
           h("button", {class: "btn btn-ghost btn-xs", onclick: async () => {
-            const table = op.kind.split(".")[0] + "s"
+            const table = sync.tableOf(op.kind)
             await store.remove("outbox", op.seq)
             if (op.server) await store.put(table, {...op.server, key: `id:${op.server.id}`})
             render()
@@ -241,8 +243,8 @@ const views = {
         ]
       }
       if (op.status === "rejected" || op.status === "waiting") {
-        const table = op.kind.split(".")[0] + "s"
-        const editable = op.kind.endsWith(".create") && ["customers", "items"].includes(table)
+        const table = sync.tableOf(op.kind)
+        const editable = op.kind.endsWith(".create") && ["customers", "items", "vendors"].includes(table)
         return [
           editable && h("a", {class: "btn btn-xs", href: `#/${table}/edit/${op.local_key}`}, "Fix"),
           h("button", {class: "btn btn-xs", onclick: async () => {
@@ -541,7 +543,281 @@ async function receiptForm() {
   }, "#/receipts", {wide: true})
 }
 
+// ---------------------------------------------------------------- purchases
+
+Object.assign(views, {
+  async vendors() {
+    const rows = (await records("vendors")).filter(v => matches(v, "name", "gstin", "phone")).sort(byName)
+    const pending = await sync.pendingKeys()
+    setTitle("Vendors", rows.length)
+    return [
+      viewbar(search, s => { search = s; render() },
+        can("manage_purchases") && h("a", {class: "btn btn-primary btn-sm", href: "#/vendors/new"},
+          icon("hero-plus"), "New vendor")),
+      table([["Name"], ["GSTIN"], ["State"], ["Phone"], ["", "cell-actions"]],
+        rows.map(v => h("tr", {},
+          h("td", {}, v.name, pending.has(v.key) && h("span", {class: "ml-2"}, tag("Waiting to send", "yellow"))),
+          h("td", {class: "cell-id"}, v.gstin || "Unregistered"),
+          h("td", {}, v.state || "—"),
+          h("td", {class: "cell-id"}, v.phone || "—"),
+          h("td", {class: "cell-actions"},
+            can("manage_purchases") && h("a", {class: "btn btn-ghost btn-xs", href: `#/vendors/edit/${v.key}`}, "Edit")))),
+        empty("hero-building-storefront", "No vendors on this device", "They are copied here while you are online.")),
+    ]
+  },
+
+  async "vendors/new"() { return vendorForm(null) },
+  async "vendors/edit"(key) { return vendorForm(await store.get("vendors", key)) },
+
+  async bills() {
+    const rows = (await records("bills")).filter(b => matches(b, "reference", "bill_no", "vendor_name"))
+      .sort((a, b) => (a.local === b.local ? String(b.bill_date).localeCompare(String(a.bill_date)) : a.local ? -1 : 1))
+    setTitle("Purchase bills", rows.length)
+    return [
+      viewbar(search, s => { search = s; render() },
+        can("manage_purchases") && h("a", {class: "btn btn-primary btn-sm", href: "#/bills/new"},
+          icon("hero-plus"), "New bill")),
+      table([["Reference"], ["Vendor's no."], ["Date"], ["Vendor"], ["Total", "num"], ["Owed", "num"], ["Status"]],
+        rows.map(b => h("tr", {},
+          h("td", {class: "cell-id"}, b.local ? tag("Reference given on sync", "yellow") : b.reference),
+          h("td", {class: "cell-id"}, b.bill_no),
+          h("td", {}, b.bill_date),
+          h("td", {}, b.vendor_name),
+          h("td", {class: "num"}, b.local ? `≈ ${money(b.estimate.grand, true)}` : money(b.grand_total)),
+          h("td", {class: "num"}, b.local ? "—" : money(b.outstanding)),
+          h("td", {}, b.status === "cancelled" ? tag("Cancelled", "red") : b.local ? tag("Not sent", "yellow")
+            : Number(b.outstanding) > 0 ? tag("Open", "orange") : tag("Paid", "green")))),
+        empty("hero-inbox-arrow-down", "No purchase bills on this device",
+          "Bills from the last 120 days, and any still unpaid, are copied here while you are online.")),
+    ]
+  },
+
+  async "bills/new"() { return billForm() },
+
+  async payments() {
+    const rows = (await records("vendor_payments")).filter(p => matches(p, "number", "vendor_name", "reference"))
+      .sort((a, b) => (a.local === b.local ? String(b.date).localeCompare(String(a.date)) : a.local ? -1 : 1))
+    setTitle("Payments (money out)", rows.length)
+    return [
+      viewbar(search, s => { search = s; render() },
+        can("manage_purchases") && h("a", {class: "btn btn-primary btn-sm", href: "#/payments/new"},
+          icon("hero-plus"), "New payment")),
+      table([["Number"], ["Date"], ["Vendor"], ["Mode"], ["Amount", "num"], ["Status"]],
+        rows.map(p => h("tr", {},
+          h("td", {class: "cell-id"}, p.local ? tag("Pending — numbered on sync", "yellow") : p.number),
+          h("td", {}, p.date),
+          h("td", {}, p.vendor_name),
+          h("td", {}, p.mode),
+          h("td", {class: "num"}, money(p.amount)),
+          h("td", {}, p.status === "cancelled" ? tag("Cancelled", "red") : p.local ? tag("Not sent", "yellow") : tag("Paid", "green")))),
+        empty("hero-arrow-up-right", "No vendor payments on this device", "Payments from the last 120 days are copied here while you are online.")),
+    ]
+  },
+
+  async "payments/new"() { return vendorPaymentForm() },
+})
+
+async function vendorForm(record) {
+  const v = record || {payment_terms_days: 30}
+  const local = !record || record.local
+  return formShell(record ? `Edit ${v.name}` : "New vendor", [
+    field("Name", input("name", v.name, {required: true, maxlength: 160}), {id: "f-name"}),
+    h("div", {class: "grid gap-x-4 sm:grid-cols-2"},
+      field("State", select("state", [["", "Choose a state"], ...STATES], v.state), {id: "f-state",
+        hint: "Decides CGST + SGST or IGST on their bills."}),
+      field("GSTIN", input("gstin", v.gstin, {maxlength: 15, class: "input font-mono uppercase"}),
+        {id: "f-gstin", hint: "Leave blank for an unregistered vendor."}),
+      field("Phone", input("phone", v.phone, {inputmode: "tel", maxlength: 20}), {id: "f-phone"}),
+      field("Email", input("email", v.email, {type: "email"}), {id: "f-email"}),
+      field("Payment terms (days)", input("payment_terms_days", v.payment_terms_days, {type: "number", min: 0, max: 365}),
+        {id: "f-payment_terms_days"})),
+    field("Address", h("textarea", {class: "textarea", id: "f-address", name: "address", rows: 3}, v.address || ""),
+      {id: "f-address"}),
+  ], async data => {
+    if (!data.name.trim()) return "A vendor needs a name."
+    if (!data.state) return "Choose the vendor's state."
+    if (!gstinShapeOk(data.gstin)) return "That GSTIN is not the right shape (15 characters, e.g. 33AABCV1234M1ZG)."
+    const payload = {
+      name: data.name.trim(), state: data.state, gstin: data.gstin.trim().toUpperCase() || null,
+      phone: data.phone.trim() || null, email: data.email.trim() || null, address: data.address.trim() || null,
+      payment_terms_days: data.payment_terms_days === "" ? null : Number(data.payment_terms_days),
+    }
+    if (local) {
+      const key = record?.key || `local:${store.newId()}`
+      const opId = key.slice("local:".length)
+      await store.put("vendors", {...v, ...payload, key, local: true, op_id: opId})
+      const waiting = (await store.all("outbox")).find(op => op.op_id === opId)
+      if (waiting) await store.put("outbox", {...waiting, payload, status: "pending", errors: null, summary: payload.name})
+      else await queue("vendor.create", payload, key, {op_id: opId, summary: payload.name})
+    } else {
+      await store.put("vendors", {...v, ...payload})
+      await queue("vendor.update", {...payload, id: v.id}, v.key, {base_updated_at: v.updated_at, summary: payload.name})
+    }
+    return null
+  }, "#/vendors")
+}
+
+async function billForm() {
+  const vendors = (await records("vendors")).filter(v => v.active !== false).sort(byName)
+  const categories = (await records("categories")).filter(c => c.active !== false)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  const firstCategory = categories[0]
+  const blank = () => ({category: firstCategory ? String(firstCategory.id) : "", description: "", hsn_sac: "",
+    qty: "1", rate: "", tax_rate: firstCategory ? String(Number(firstCategory.default_tax_rate)) : "18"})
+  const lines = [blank()]
+  const linesBody = h("div")
+  const totalsBox = h("div", {class: "card mt-4"})
+  let vendorKey = ""
+
+  const drawTotals = () => {
+    const vendor = vendors.find(v => v.key === vendorKey)
+    const e = estimate(lines.filter(l => l.description || Number(l.rate) > 0), vendor?.state, company?.home_state)
+    const row = (label, value, strong) => h("div", {class: "flex justify-between py-1 text-sm"},
+      h("span", {class: strong ? "font-semibold" : "text-ink-3"}, label),
+      h("span", {class: ["num", strong && "font-semibold"]}, money(value, true)))
+    totalsBox.replaceChildren(
+      h("div", {class: "card-head"}, "Estimate", h("span", {class: "text-xs font-normal text-ink-3"},
+        "The server works out the final figures when it arrives")),
+      h("div", {class: "px-3 py-2"},
+        row("Taxable value", e.subtotal),
+        e.igst ? row("IGST", e.igst) : [row("CGST", e.cgst), row("SGST", e.sgst)],
+        e.roundOff ? row("Round off", e.roundOff) : null,
+        row("Total", e.grand, true)))
+    return e
+  }
+
+  const GRID = "grid grid-cols-2 gap-2 sm:grid-cols-[150px_minmax(0,1fr)_88px_72px_110px_92px_36px] sm:items-center"
+  const cell = (label, control, cls = "") =>
+    h("label", {class: ["flex flex-col gap-1", cls]}, h("span", {class: "text-xs text-ink-3 sm:sr-only"}, label), control)
+
+  const drawLines = () => {
+    linesBody.replaceChildren(...lines.map((line, n) => {
+      const update = (key, value) => { line[key] = value; drawTotals() }
+      return h("div", {class: [GRID, "border-b border-line py-2"]},
+        cell("Category", select(`bill-cat-${n}`, categories.map(c => [String(c.id), c.name]), line.category,
+          {class: "select input-sm w-full", onchange: e => {
+            const c = categories.find(x => String(x.id) === e.target.value)
+            line.category = e.target.value
+            if (c) line.tax_rate = String(Number(c.default_tax_rate))
+            drawLines()
+          }}), "col-span-2 sm:col-span-1"),
+        cell("Description", h("input", {class: "input input-sm w-full", value: line.description, maxlength: 255,
+          "aria-label": "Description", oninput: e => update("description", e.target.value)}), "col-span-2 sm:col-span-1"),
+        cell("HSN/SAC", h("input", {class: "input input-sm w-full font-mono", value: line.hsn_sac, maxlength: 8,
+          inputmode: "numeric", "aria-label": "HSN/SAC", oninput: e => update("hsn_sac", e.target.value)})),
+        cell("Qty", h("input", {class: "input input-sm num w-full", type: "number", min: "0", step: "0.001", value: line.qty,
+          "aria-label": "Quantity", oninput: e => update("qty", e.target.value)})),
+        cell("Rate", h("input", {class: "input input-sm num w-full", type: "number", min: "0", step: "0.01", value: line.rate,
+          "aria-label": "Rate", oninput: e => update("rate", e.target.value)})),
+        cell("GST", select(`bill-gst-${n}`, SLABS.map(s => [s, `${s}%`]), line.tax_rate,
+          {class: "select input-sm w-full", "aria-label": "GST rate", onchange: e => update("tax_rate", e.target.value)})),
+        h("div", {class: "flex items-end justify-end sm:items-center"}, lines.length > 1 && h("button", {type: "button",
+          class: "btn btn-ghost btn-icon", "aria-label": "Remove line", onclick: () => { lines.splice(n, 1); drawLines() }},
+          icon("hero-x-mark"))))
+    }))
+    drawTotals()
+  }
+  drawLines()
+
+  return formShell("New purchase bill", [
+    h("div", {class: "grid gap-x-4 sm:grid-cols-4"},
+      field("Vendor", select("vendor", [["", "Choose a vendor"], ...vendors.map(v => [v.key, v.name])], "",
+        {onchange: e => { vendorKey = e.target.value; drawTotals() }}), {id: "f-vendor"}),
+      field("Vendor's bill no.", input("bill_no", "", {maxlength: 60}), {id: "f-bill_no"}),
+      field("Bill date", input("bill_date", today(), {type: "date"}), {id: "f-bill_date"}),
+      field("Due date", input("due_date", "", {type: "date"}), {id: "f-due_date"})),
+    h("div", {class: "mt-2 border-t border-line"},
+      h("div", {class: "hidden grid-cols-[150px_minmax(0,1fr)_88px_72px_110px_92px_36px] gap-2 border-b border-line py-2 text-xs font-medium text-ink-3 sm:grid"},
+        ["Category", "Description", "HSN/SAC", "Qty", "Rate", "GST", ""].map(t => h("span", {}, t))),
+      linesBody),
+    h("button", {type: "button", class: "btn btn-sm mt-2", onclick: () => { lines.push(blank()); drawLines() }},
+      icon("hero-plus"), "Add line"),
+    totalsBox,
+  ], async data => {
+    const vendor = vendors.find(v => v.key === vendorKey)
+    if (!vendor) return "Choose the vendor."
+    if (!data.bill_no.trim()) return "Enter the vendor's bill number."
+    const filled = lines.filter(l => l.description.trim())
+    if (filled.length === 0) return "A bill needs at least one line with a description."
+    if (filled.some(l => !(Number(l.qty) > 0))) return "Every line needs a quantity above zero."
+    if (filled.some(l => l.hsn_sac && !/^[0-9]{4}([0-9]{2}){0,2}$/.test(l.hsn_sac.trim()))) return "An HSN/SAC must be 4, 6 or 8 digits."
+    const e = drawTotals()
+    const key = `local:${store.newId()}`
+    const opId = key.slice("local:".length)
+    const payload = {
+      ...ref(vendor, "vendor"), bill_no: data.bill_no.trim(), bill_date: data.bill_date, due_date: data.due_date || null,
+      lines: filled.map(l => ({category_id: Number(l.category), description: l.description.trim(),
+        hsn_sac: l.hsn_sac.trim() || null, qty: l.qty, rate: l.rate || "0", tax_rate: l.tax_rate})),
+    }
+    await store.put("bills", {key, local: true, op_id: opId, bill_no: payload.bill_no, bill_date: data.bill_date,
+      vendor_name: vendor.name, estimate: e, status: "pending"})
+    await queue("bill.create", payload, key, {op_id: opId, summary: `${vendor.name} · ${payload.bill_no} · ≈ ${money(e.grand, true)}`})
+    return null
+  }, "#/bills", {wide: true})
+}
+
+async function vendorPaymentForm() {
+  const vendors = (await records("vendors")).sort(byName)
+  const bills = await records("bills")
+  const allocBox = h("div")
+  let vendorKey = ""
+
+  const drawAllocations = () => {
+    const vendor = vendors.find(v => v.key === vendorKey)
+    const open = vendor && !vendor.local
+      ? bills.filter(b => !b.local && b.vendor_id === vendor.id && Number(b.outstanding) > 0 && b.status === "open")
+      : []
+    allocBox.replaceChildren(open.length === 0
+      ? h("p", {class: "text-sm text-ink-3"}, vendor ? "No unpaid bills on this device for this vendor — the payment is kept on account." : "")
+      : h("div", {class: "dt-wrap"}, h("table", {class: "dt dt-compact"},
+          h("thead", {}, h("tr", {}, h("th", {}, "Bill"), h("th", {}, "Date"), h("th", {class: "num"}, "Owed"), h("th", {class: "num"}, "Pay"))),
+          h("tbody", {}, open.map(b => h("tr", {},
+            h("td", {class: "cell-id"}, `${b.reference} · ${b.bill_no}`), h("td", {}, b.bill_date),
+            h("td", {class: "num"}, money(b.outstanding)),
+            h("td", {class: "num"}, h("input", {class: "input input-sm num w-28", type: "number", min: "0", step: "0.01",
+              max: b.outstanding, name: `alloc-${b.id}`, "aria-label": `Pay towards ${b.reference}`}))))))))
+  }
+
+  return formShell("New vendor payment", [
+    h("div", {class: "grid gap-x-4 sm:grid-cols-2"},
+      field("Vendor", select("vendor", [["", "Choose a vendor"], ...vendors.map(v => [v.key, v.name])], "",
+        {onchange: e => { vendorKey = e.target.value; drawAllocations() }}), {id: "f-vendor"}),
+      field("Date", input("date", today(), {type: "date"}), {id: "f-date"}),
+      field("Mode", select("mode", VENDOR_PAYMENT_MODES, "Bank"), {id: "f-mode"}),
+      field("Amount", input("amount", "", {type: "number", min: "0.01", step: "0.01"}), {id: "f-amount"}),
+      field("Reference", input("reference", "", {maxlength: 80}), {id: "f-reference", hint: "UTR, cheque number…"})),
+    h("h2", {class: "section-title mt-2"}, "Pay towards bills"),
+    allocBox,
+  ], async data => {
+    const vendor = vendors.find(v => v.key === vendorKey)
+    if (!vendor) return "Choose who was paid."
+    if (!(Number(data.amount) > 0)) return "The amount must be above zero."
+    const allocations = Object.entries(data)
+      .filter(([k, v]) => k.startsWith("alloc-") && Number(v) > 0)
+      .map(([k, v]) => ({bill_id: Number(k.slice(6)), amount: v}))
+    const applied = allocations.reduce((a, x) => a + Number(x.amount), 0)
+    if (applied > Number(data.amount) + 0.001) return "More is put towards bills than was paid."
+    const key = `local:${store.newId()}`
+    const opId = key.slice("local:".length)
+    const payload = {...ref(vendor, "vendor"), date: data.date, mode: data.mode, amount: data.amount,
+      reference: data.reference || null, allocations}
+    await store.put("vendor_payments", {key, local: true, op_id: opId, date: data.date, vendor_name: vendor.name,
+      mode: data.mode, amount: data.amount, status: "pending"})
+    await queue("payment.create", payload, key, {op_id: opId, summary: `${vendor.name} · ${money(data.amount)}`})
+    return null
+  }, "#/payments", {wide: true})
+}
+
 // ---------------------------------------------------------------- routing
+
+const SECTIONS = ["invoices", "receipts", "customers", "items", "bills", "payments", "vendors"]
+
+// What each sidebar entry needs the role to be able to see.
+const NAV_NEEDS = {invoices: "view_sales", receipts: "view_sales", customers: "view_sales",
+  items: "view_catalogue", bills: "view_purchases", payments: "view_purchases", vendors: "view_purchases"}
+
+const defaultSection = () =>
+  can("view_sales") ? "invoices" : can("view_purchases") ? "bills" : can("view_catalogue") ? "items" : "issues"
 
 function route() {
   let path = location.hash.replace(/^#\/?/, "")
@@ -549,7 +825,7 @@ function route() {
     // Opened at a page's own address (the service worker answered for it):
     // show the matching offline screen.
     const [, first, second] = location.pathname.split("/")
-    path = ["invoices", "receipts", "customers", "items"].includes(first) ? (second === "new" ? `${first}/new` : first) : "invoices"
+    path = SECTIONS.includes(first) ? (second === "new" ? `${first}/new` : first) : defaultSection()
   }
   const [section, action, ...rest] = path.split("/")
   const name = action ? `${section}/${action}` : section
@@ -558,7 +834,12 @@ function route() {
 
 async function render() {
   const {section, name, arg} = route()
-  for (const a of document.querySelectorAll("[data-nav]")) a.classList.toggle("is-active", a.dataset.nav === section)
+  for (const a of document.querySelectorAll("[data-nav]")) {
+    a.classList.toggle("is-active", a.dataset.nav === section)
+    // A screen the role cannot see is not offered (the server never sent its data).
+    const needs = NAV_NEEDS[a.dataset.nav]
+    a.classList.toggle("hidden", !!user && !!needs && !can(needs))
+  }
   document.getElementById("app-shell").classList.remove("sidebar-open")
 
   if (!user) {
@@ -569,7 +850,7 @@ async function render() {
     return
   }
 
-  const view = views[name] || views.invoices
+  const view = views[name] || views[defaultSection()]
   try {
     app.replaceChildren(...[await view(arg)].flat().filter(Boolean))
   } catch (error) {

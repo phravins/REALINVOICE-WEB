@@ -35,6 +35,17 @@ export async function session() {
 
 const keyOf = record => `id:${record.id}`
 
+// Which store an operation's record lives in.
+const TABLES = {customer: "customers", item: "items", invoice: "invoices", receipt: "receipts",
+  vendor: "vendors", bill: "bills", payment: "vendor_payments"}
+export const tableOf = kind => TABLES[kind.split(".")[0]]
+
+// Arrive as changes since the cursor, with deletions.
+const DELTA = ["customers", "items"]
+// Arrive whole for the window the offline screens show, and replace what is held.
+const WHOLE = ["invoices", "receipts", "vendors", "categories", "bills", "vendor_payments"]
+const ALL = [...DELTA, ...WHOLE]
+
 // Pulls what changed since the last pull. Customers and items arrive as
 // changes (and deletions); invoices and receipts arrive whole for the window
 // the offline screens show, so they replace what is held — except records
@@ -49,23 +60,23 @@ export async function refresh() {
 
   store.assertGeneration(started)
   const held = {}
-  for (const name of ["customers", "items", "invoices", "receipts"]) held[name] = await store.all(name)
+  for (const name of ALL) held[name] = await store.all(name)
 
-  await store.batch(["customers", "items", "invoices", "receipts", "meta"], s => {
-    for (const name of ["customers", "items"]) {
+  await store.batch([...ALL, "meta"], s => {
+    for (const name of DELTA) {
       if (!snap[name]) continue
       if (snap.full) for (const r of held[name]) if (!r.local) s[name].delete(r.key)
       for (const r of snap[name]) s[name].put({...r, key: keyOf(r)})
       const gone = new Set(snap.deleted?.[name] || [])
       for (const r of held[name]) if (r.uid && gone.has(r.uid)) s[name].delete(r.key)
     }
-    for (const name of ["invoices", "receipts"]) {
+    for (const name of WHOLE) {
       if (!snap[name]) continue
       for (const r of held[name]) if (!r.local) s[name].delete(r.key)
       for (const r of snap[name]) s[name].put({...r, key: keyOf(r)})
     }
     // A role that may no longer see a dataset no longer holds it.
-    for (const name of ["customers", "items", "invoices", "receipts"]) {
+    for (const name of ALL) {
       if (!(name in snap)) for (const r of held[name]) s[name].delete(r.key)
     }
     s.meta.put({k: "since", v: snap.next_since})
@@ -101,11 +112,11 @@ export async function flush() {
   store.assertGeneration(started)
 
   const byOp = new Map(queued.map(op => [op.op_id, op]))
-  await store.batch(["outbox", "customers", "items", "invoices", "receipts"], s => {
+  await store.batch(["outbox", ...ALL], s => {
     for (const result of results) {
       const op = byOp.get(result.op_id)
       if (!op) continue
-      const table = op.kind.split(".")[0] + "s"
+      const table = tableOf(op.kind)
 
       if (result.status === "applied") {
         s.outbox.delete(op.seq)

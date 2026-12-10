@@ -38,6 +38,8 @@ defmodule RealinvoiceCloud.Offline do
   alias RealinvoiceCloud.Company
   alias RealinvoiceCloud.Connectivity.Tombstone
   alias RealinvoiceCloud.Offline.Op
+  alias RealinvoiceCloud.Purchases
+  alias RealinvoiceCloud.Purchases.{ExpenseCategory, PurchaseBill, Vendor, VendorPayment}
   alias RealinvoiceCloud.Repo
   alias RealinvoiceCloud.Sales
   alias RealinvoiceCloud.Sales.{Customer, Invoice, InvoiceLine, Receipt, Receipts, Receivables}
@@ -47,7 +49,8 @@ defmodule RealinvoiceCloud.Offline do
   @max_ops 100
   @overlap_ms 2000
 
-  @kinds ~w(customer.create customer.update item.create item.update invoice.create receipt.create)
+  @kinds ~w(customer.create customer.update item.create item.update invoice.create receipt.create
+             vendor.create vendor.update bill.create payment.create)
 
   @doc "The operation kinds a browser may send."
   def kinds, do: @kinds
@@ -101,6 +104,18 @@ defmodule RealinvoiceCloud.Offline do
       |> Map.put(:invoices, Enum.map(invoices(), &render_invoice/1))
       |> Map.put(:receipts, Enum.map(receipts(), &render_receipt/1))
       |> put_in([:deleted, :customers], deleted("customers", since_ms))
+    end)
+    |> put_if(Permissions.can?(scope, :view_purchases), fn snap ->
+      # Vendors and categories are few and have no deletion journal, so they come
+      # whole each time; bills and payments come whole for the window, like sales.
+      snap
+      |> Map.put(
+        :vendors,
+        Enum.map(Repo.all(from v in Vendor, order_by: v.name), &render_vendor/1)
+      )
+      |> Map.put(:categories, Enum.map(Purchases.list_categories(), &render_category/1))
+      |> Map.put(:bills, Enum.map(bills(), &render_bill/1))
+      |> Map.put(:vendor_payments, Enum.map(vendor_payments(), &render_vendor_payment/1))
     end)
     |> put_if(Permissions.can?(scope, :view_catalogue), fn snap ->
       snap
@@ -157,6 +172,29 @@ defmodule RealinvoiceCloud.Offline do
     Enum.map(invoices, fn invoice ->
       {invoice, Receipts.outstanding(invoice, Map.get(received, invoice.id, Decimal.new(0)))}
     end)
+  end
+
+  defp bills do
+    from_date = Date.add(Date.utc_today(), -@window_days)
+
+    Purchases.list_bills(%{})
+    |> Enum.filter(fn bill ->
+      Date.compare(bill.bill_date, from_date) != :lt or
+        Decimal.gt?(Purchases.bill_outstanding(bill), 0)
+    end)
+    |> Enum.take(@max_documents)
+    |> Repo.preload(lines: :category)
+  end
+
+  defp vendor_payments do
+    from_date = Date.add(Date.utc_today(), -@window_days)
+
+    VendorPayment
+    |> where([p], p.date >= ^from_date)
+    |> order_by([p], desc: p.date, desc: p.id)
+    |> limit(@max_documents)
+    |> preload([:vendor, :allocations])
+    |> Repo.all()
   end
 
   defp receipts do
@@ -241,6 +279,87 @@ defmodule RealinvoiceCloud.Offline do
           }
         end),
       updated_at: inv.updated_at
+    }
+  end
+
+  @doc false
+  def render_vendor(%Vendor{} = v) do
+    %{
+      id: v.id,
+      name: v.name,
+      gstin: v.gstin,
+      pan: v.pan,
+      state: v.state,
+      address: v.address,
+      phone: v.phone,
+      email: v.email,
+      payment_terms_days: v.payment_terms_days,
+      active: v.active,
+      updated_at: v.updated_at
+    }
+  end
+
+  @doc false
+  def render_category(%ExpenseCategory{} = c) do
+    %{
+      id: c.id,
+      name: c.name,
+      kind: c.kind,
+      default_tax_rate: c.default_tax_rate,
+      active: c.active
+    }
+  end
+
+  @doc false
+  def render_bill(%PurchaseBill{} = b) do
+    %{
+      id: b.id,
+      reference: b.reference,
+      bill_no: b.bill_no,
+      bill_date: b.bill_date,
+      due_date: b.due_date,
+      vendor_id: b.vendor_id,
+      vendor_name: b.vendor && b.vendor.name,
+      subtotal: b.subtotal,
+      cgst: b.cgst,
+      sgst: b.sgst,
+      igst: b.igst,
+      round_off: b.round_off,
+      grand_total: b.grand_total,
+      outstanding: Purchases.bill_outstanding(b),
+      status: b.status,
+      lines:
+        Enum.map(b.lines, fn l ->
+          %{
+            category_id: l.category_id,
+            category: l.category && l.category.name,
+            description: l.description,
+            hsn_sac: l.hsn_sac,
+            qty: l.qty,
+            rate: l.rate,
+            tax_rate: l.tax_rate,
+            line_total: l.line_total
+          }
+        end),
+      updated_at: b.updated_at
+    }
+  end
+
+  @doc false
+  def render_vendor_payment(%VendorPayment{} = p) do
+    %{
+      id: p.id,
+      number: p.number,
+      date: p.date,
+      vendor_id: p.vendor_id,
+      vendor_name: p.vendor && p.vendor.name,
+      mode: p.mode,
+      reference: p.reference,
+      amount: p.amount,
+      tds_amount: p.tds_amount,
+      status: p.status,
+      allocations: Enum.map(p.allocations, &%{bill_id: &1.purchase_bill_id, amount: &1.amount}),
+      updated_at: p.updated_at
     }
   end
 
@@ -416,6 +535,45 @@ defmodule RealinvoiceCloud.Offline do
     end
   end
 
+  @vendor_fields ~w(name gstin pan state address phone email payment_terms_days)
+
+  defp perform(scope, "vendor.create", payload, _op) do
+    tagged(Purchases.create_vendor(scope, Map.take(payload, @vendor_fields)), "vendor")
+  end
+
+  defp perform(scope, "vendor.update", payload, op) do
+    with {:ok, vendor} <- target(scope, Vendor, payload, "vendor"),
+         :ok <- unchanged_since(vendor, op, "vendor") do
+      tagged(Purchases.update_vendor(scope, vendor, Map.take(payload, @vendor_fields)), "vendor")
+    end
+  end
+
+  defp perform(scope, "bill.create", payload, _op) do
+    with {:ok, vendor_id} <- reference(scope, payload, "vendor", "vendor", true),
+         {:ok, lines} <- bill_lines(payload["lines"]) do
+      attrs =
+        payload
+        |> Map.take(~w(bill_no bill_date due_date notes reverse_charge itc_eligible))
+        |> Map.put("vendor_id", vendor_id)
+        |> Map.put("lines", lines)
+
+      tagged(Purchases.create_bill(scope, attrs), "bill")
+    end
+  end
+
+  defp perform(scope, "payment.create", payload, _op) do
+    with {:ok, vendor_id} <- reference(scope, payload, "vendor", "vendor", true),
+         {:ok, allocations} <- bill_allocations(scope, payload["allocations"]) do
+      attrs =
+        payload
+        |> Map.take(~w(date mode reference amount tds_amount notes))
+        |> Map.put("vendor_id", vendor_id)
+        |> Map.put("allocations", allocations)
+
+      tagged(Purchases.create_payment(scope, attrs), "vendor_payment")
+    end
+  end
+
   defp tagged({:ok, record}, type), do: {:ok, type, record}
   defp tagged(error, _type), do: error
 
@@ -508,6 +666,40 @@ defmodule RealinvoiceCloud.Offline do
     |> Map.put("item_id", item_id)
   end
 
+  # A bill line names an expense category (and optionally an item) already on
+  # the server; categories are not created offline.
+  defp bill_lines(lines) when is_list(lines) and lines != [] do
+    {:ok,
+     Enum.map(lines, fn line ->
+       Map.take(line, ~w(category_id item_id description hsn_sac qty rate tax_rate))
+     end)}
+  end
+
+  defp bill_lines(_lines), do: {:error, :no_lines}
+
+  defp bill_allocations(_scope, nil), do: {:ok, []}
+
+  defp bill_allocations(scope, list) when is_list(list) do
+    Enum.reduce_while(list, {:ok, []}, fn alloc, {:ok, acc} ->
+      case reference(scope, alloc, "bill", "bill", false) do
+        {:ok, bill_id} ->
+          {:cont, {:ok, [%{"purchase_bill_id" => bill_id, "amount" => alloc["amount"]} | acc]}}
+
+        {:error, :not_found} ->
+          {:halt, {:error, :allocation_without_bill}}
+
+        other ->
+          {:halt, other}
+      end
+    end)
+    |> case do
+      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      other -> other
+    end
+  end
+
+  defp bill_allocations(_scope, _list), do: {:error, :bad_allocations}
+
   defp allocations(_scope, nil), do: {:ok, []}
 
   defp allocations(scope, list) when is_list(list) do
@@ -562,6 +754,9 @@ defmodule RealinvoiceCloud.Offline do
   defp load("item", id), do: Repo.get(Item, id)
   defp load("invoice", id), do: Repo.get(Invoice, id)
   defp load("receipt", id), do: Repo.get(Receipt, id)
+  defp load("vendor", id), do: Repo.get(Vendor, id)
+  defp load("bill", id), do: Repo.get(PurchaseBill, id)
+  defp load("vendor_payment", id), do: Repo.get(VendorPayment, id)
 
   defp render("customer", %Customer{} = c), do: render_customer(c)
   defp render("item", %Item{} = i), do: render_item(i)
@@ -577,6 +772,16 @@ defmodule RealinvoiceCloud.Offline do
     render_invoice({invoice, Receipts.outstanding(invoice, received)})
   end
 
+  defp render("vendor", %Vendor{} = v), do: render_vendor(v)
+
+  defp render("bill", %PurchaseBill{id: id}) do
+    id |> Purchases.get_bill!() |> Repo.preload(lines: :category) |> render_bill()
+  end
+
+  defp render("vendor_payment", %VendorPayment{id: id}) do
+    VendorPayment |> preload([:vendor, :allocations]) |> Repo.get!(id) |> render_vendor_payment()
+  end
+
   defp render("receipt", %Receipt{id: id}) do
     Receipt |> preload([:customer, :allocations]) |> Repo.get!(id) |> render_receipt()
   end
@@ -590,6 +795,8 @@ defmodule RealinvoiceCloud.Offline do
     no_lines: "An invoice needs at least one line.",
     line_without_item: "Every line must name an item.",
     allocation_without_invoice: "Every allocation must name an invoice.",
+    allocation_without_bill: "Every allocation must name a bill.",
+    duplicate_bill: "This vendor's bill number is already recorded for this financial year.",
     bad_allocations: "The allocations could not be read."
   }
 

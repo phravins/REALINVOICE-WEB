@@ -20,6 +20,7 @@ export const SLABS = ["0", "0.25", "3", "5", "12", "18", "28"]
 export const UNITS = ["Nos", "Pcs", "Box", "Set", "Pack", "Kg", "g", "Ltr", "Mtr", "Sqft", "Hrs", "Day", "Mon", "Yr"]
 export const INVOICE_PAYMENT_TYPES = ["Cash", "Card", "UPI", "Credit"]
 export const RECEIPT_MODES = ["Cash", "UPI", "Bank", "Cheque", "Card"]
+export const VENDOR_PAYMENT_MODES = ["Bank", "UPI", "Cheque", "Cash", "Card"]
 
 const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 export const gstinShapeOk = value => !value || GSTIN.test(value.trim().toUpperCase())
