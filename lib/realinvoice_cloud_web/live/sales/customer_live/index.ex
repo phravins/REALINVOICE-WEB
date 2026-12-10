@@ -21,7 +21,8 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "Customers")
-     |> assign(:nodes, Sales.list_store_nodes())}
+     |> assign(:nodes, Sales.list_store_nodes())
+     |> assign(:duplicates, Sales.duplicate_customer_count())}
   end
 
   @impl true
@@ -92,6 +93,15 @@ defmodule RealinvoiceCloudWeb.Sales.CustomerLive.Index do
       flush
     >
       <:actions>
+        <.button
+          :if={@duplicates > 0}
+          id="duplicates-link"
+          navigate={~p"/customers/duplicates"}
+          variant="outline"
+          size="sm"
+        >
+          <.icon name="hero-users" /> Possible duplicates ({@duplicates})
+        </.button>
         <.button navigate={~p"/customers/new"} size="sm">
           <.icon name="hero-plus" /> New customer
         </.button>

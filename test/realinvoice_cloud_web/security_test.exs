@@ -175,6 +175,22 @@ defmodule RealinvoiceCloudWeb.SecurityTest do
     end
   end
 
+  describe "merging customers" do
+    test "only the owner can merge, from the page or the context" do
+      c1 = RealinvoiceCloud.BillingFixtures.customer_fixture(%{name: "One", mobile: "9840055555"})
+      c2 = RealinvoiceCloud.BillingFixtures.customer_fixture(%{name: "Two", mobile: "9840055555"})
+      billing = user_fixture(%{role: "billing"})
+
+      {:ok, lv, _html} = build_conn() |> log_in_user(billing) |> live("/customers/duplicates")
+      refute has_element?(lv, "#keep-#{c1.id}")
+
+      # A forged event from a billing user's page is refused by the context.
+      render_hook(lv, "keep", %{"id" => to_string(c1.id), "mobile" => "9840055555"})
+      assert Repo.get(RealinvoiceCloud.Sales.Customer, c2.id)
+      assert Repo.get(RealinvoiceCloud.Sales.Customer, c1.id)
+    end
+  end
+
   describe "offline mode" do
     defp offline_conn(role) do
       user = user_fixture(%{role: role})

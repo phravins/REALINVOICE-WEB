@@ -250,6 +250,28 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
   defp apply_catalogue(node, r) do
     schema = Map.fetch!(@catalogue, r.table)
     existing = Repo.get_by(schema, uid: r.uid)
+
+    case existing == nil && merged_into(r) do
+      %Customer{} = kept ->
+        # The owner merged this record into another. A desk still sending it is
+        # behind: never bring it back; its bills already land on the kept one.
+        {"kept", truncate("merged in the office into #{kept.name}")}
+
+      _ ->
+        merge_catalogue(node, r, schema, existing)
+    end
+  end
+
+  defp merged_into(%{table: "customers", uid: uid}) do
+    case Sales.customer_for_uid(uid) do
+      %Customer{uid: ^uid} -> nil
+      other -> other
+    end
+  end
+
+  defp merged_into(_r), do: nil
+
+  defp merge_catalogue(node, r, schema, existing) do
     local = Journal.local_stamp(r.table, existing || r.uid)
 
     case Merge.decide(r.table, local, r.stamp, r.op) do
@@ -531,6 +553,19 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
       end
 
     record = uid && Repo.one(from x in schema, where: x.uid == ^uid, select: x.id)
+
+    # A customer the owner merged away is reached through its alias.
+    record =
+      case {record, schema, uid} do
+        {nil, Customer, uid} when is_binary(uid) ->
+          case Sales.customer_for_uid(uid) do
+            %Customer{id: id} -> id
+            nil -> nil
+          end
+
+        _ ->
+          record
+      end
 
     cond do
       record -> {:ok, record}

@@ -99,6 +99,7 @@ defmodule RealinvoiceCloudWeb.Router do
       live "/receipts/new", Sales.ReceiptLive.New, :new
       live "/customers", Sales.CustomerLive.Index, :index
       live "/customers/new", Sales.CustomerLive.Form, :new
+      live "/customers/duplicates", Sales.CustomerLive.Duplicates, :index
       live "/customers/:id", Sales.CustomerLive.Show, :show
       live "/customers/:id/edit", Sales.CustomerLive.Form, :edit
 

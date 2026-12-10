@@ -489,6 +489,49 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
       assert invoice.customer.name == "Sri Balaji Traders"
     end
 
+    test "after the owner merges a desk's customer away, its bills land on the one kept", ctx do
+      desk_customer = Repo.one!(from c in Customer, where: c.node_id == ^ctx.till.id)
+
+      kept =
+        customer_fixture(%{
+          name: "Kept In Office",
+          mobile: desk_customer.mobile,
+          store_node_id: "CLOUD"
+        })
+
+      {:ok, _} = Sales.merge_customers(owner_scope(), kept, desk_customer)
+
+      # The till still names its own row 7.
+      header = invoice_payload(%{"subtotal" => 8500.0})
+
+      push_rows(ctx.till_token, [
+        row(10, "invoices", 30, header),
+        row(11, "invoice_lines", 90, line_payload(%{}))
+      ])
+
+      assert Repo.get_by!(Invoice, uid: header["uid"]).customer_id == kept.id
+
+      # And an edit it sends to the merged-away record does not bring it back.
+      [edit] =
+        push_rows(ctx.till_token, [
+          Map.put(
+            row(
+              12,
+              "customers",
+              7,
+              %{"uid" => desk_customer.uid, "name" => "Renamed", "mobile" => "1"},
+              "update"
+            ),
+            "updated_at_ms",
+            Journal.now_ms()
+          )
+        ])["results"]
+
+      assert edit["status"] == "kept"
+      assert edit["detail"] =~ "merged"
+      refute Repo.get_by(Customer, uid: desk_customer.uid)
+    end
+
     test "sync may not delete an invoice", ctx do
       header = invoice_payload(%{"subtotal" => 8500.0})
 
