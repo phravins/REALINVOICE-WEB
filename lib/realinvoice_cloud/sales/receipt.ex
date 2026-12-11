@@ -25,6 +25,15 @@ defmodule RealinvoiceCloud.Sales.Receipt do
     field :cancel_reason, :string
     field :created_by, :string
 
+    # Set only on a receipt that came from a till. `uid` is the desk payment's
+    # own global id and is what stops a resent batch posting the money twice;
+    # `node_id` is which till took it; `posted_after_lock` records that it was
+    # dated inside a locked period, which a desk cannot know about and must not
+    # be refused for.
+    field :uid, Ecto.UUID
+    field :node_id, :id
+    field :posted_after_lock, :boolean, default: false
+
     has_many :allocations, RealinvoiceCloud.Sales.ReceiptAllocation, on_replace: :delete
 
     timestamps(type: :utc_datetime)

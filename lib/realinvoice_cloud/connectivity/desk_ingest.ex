@@ -48,6 +48,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
 
   alias RealinvoiceCloud.Catalogue.Item
   alias RealinvoiceCloud.Connectivity.{InboxRow, Journal, Merge, Node, RawRow}
+  alias RealinvoiceCloud.Company
   alias RealinvoiceCloud.Gst.States
   alias RealinvoiceCloud.Repo
   alias RealinvoiceCloud.Sales
@@ -57,7 +58,9 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
     CreditNoteLine,
     Customer,
     Invoice,
-    InvoiceLine
+    InvoiceLine,
+    Receipt,
+    ReceiptAllocation
   }
 
   @max_rows 500
@@ -72,12 +75,16 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
     "credit_notes" => CreditNote,
     "credit_note_lines" => CreditNoteLine
   }
-  @raw ~w(payments stock_movements purchases purchase_lines quotations quotation_lines
+  @raw ~w(stock_movements purchases purchase_lines quotations quotation_lines
           price_lists item_prices)
+  # Modelled here, but not as a row of its own: a desk payment becomes a
+  # receipt. Named separately from @raw so that "accepted" and "filed away
+  # unposted" stop being the same list.
+  @posted ~w(payments)
   @ops ~w(insert update delete)
 
   @doc "The desk tables this endpoint accepts."
-  def tables, do: Map.keys(@catalogue) ++ Map.keys(@documents) ++ @raw
+  def tables, do: Map.keys(@catalogue) ++ Map.keys(@documents) ++ @raw ++ @posted
 
   @doc """
   Processes one batch from an authenticated desk.
@@ -92,6 +99,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
       ctx = %{node: node, offset_s: sent_at_offset(body["sent_at"]), now_ms: Journal.now_ms()}
       results = Enum.map(rows, &push_row(ctx, &1))
       materialise(node)
+      settle_payments(node)
       {:ok, refresh_pending(node, results)}
     end
   end
@@ -219,6 +227,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
     cond do
       Map.has_key?(@catalogue, table) -> apply_catalogue(node, r)
       Map.has_key?(@documents, table) -> stage_document(r)
+      table in @posted -> apply_payment(node, r)
       true -> apply_raw(node, r)
     end
   end
@@ -729,6 +738,36 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
   end
 
   # Rows reported as pending may have been stored by materialise/1 since.
+  # A payment is almost always pushed in the same batch as the invoice it
+  # settles — a till bills and takes the money in one go. But a document is
+  # only stored once all its lines have arrived, which happens at the END of
+  # the batch, so a payment processed row by row cannot see its invoice yet and
+  # is held.
+  #
+  # This is where it is tried again, with the documents now in. A payment whose
+  # invoice is still missing stays held and is tried once more on the next
+  # batch, so money is never dropped for having overtaken its bill.
+  defp settle_payments(node) do
+    Repo.all(
+      from i in InboxRow,
+        where: i.node_id == ^node.id and i.table_name == "payments" and i.status == "pending",
+        order_by: i.queue_id
+    )
+    |> Enum.each(fn inbox ->
+      held = %{uid: inbox.uid, payload: inbox.payload, op: inbox.op}
+
+      case apply_payment(node, held) do
+        {"pending", _} ->
+          :ok
+
+        {status, detail} ->
+          inbox
+          |> Ecto.Changeset.change(status: status, detail: truncate(detail))
+          |> Repo.update!()
+      end
+    end)
+  end
+
   defp refresh_pending(node, results) do
     ids = for %{status: "pending", id: id} <- results, do: id
 
@@ -751,6 +790,150 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
   end
 
   ## Tables this server keeps as sent
+
+  # Money taken at a till becomes a receipt here, allocated to the invoice it
+  # names. Before this it was filed in `sync_raw_rows` and never posted, so a
+  # customer who had paid at the counter still showed the full amount owing —
+  # and the desk was told the batch had been applied.
+  #
+  # Not routed through `Receipts.create_receipt/2`: that one takes a `%Scope{}`
+  # and asks `Permissions.authorize(scope, :manage_receipts)`, and a till is not
+  # a user. Inventing a scope to satisfy it would put a real person's name on
+  # money they did not take, and would quietly give the sync endpoint a user's
+  # rights. The write is done here, with the desk as the author.
+  defp apply_payment(node, r) do
+    cond do
+      # A payment is a ledger row: it records that money changed hands. If it
+      # was wrong the remedy is another entry, not the removal of this one, and
+      # a sync that could erase one would make the books depend on whatever the
+      # network last delivered. Refused for the same reason `Merge` refuses a
+      # ledger delete on the raw path.
+      r.op == "delete" ->
+        {"refused", "a payment cannot be deleted by sync — cancel the receipt here instead"}
+
+      true ->
+        take_payment(node, r)
+    end
+  end
+
+  defp take_payment(node, r) do
+    case Repo.get_by(Receipt, uid: r.uid) do
+      # Idempotent on the desk's own uid. A desk resends a whole batch on any
+      # non-2xx, and posting the same money twice is worse than not posting it:
+      # the first error is visible in the register, the second looks like a
+      # customer who overpaid.
+      %Receipt{} ->
+        {"duplicate", nil}
+
+      nil ->
+        post_payment(node, r)
+    end
+  end
+
+  defp post_payment(node, r) do
+    p = r.payload
+    amount = decimal(p["amount"])
+
+    # `resolve/5` answers {:ok, id}, {:ok, nil} when no parent was named, or
+    # {:wait, why} when one was named and has not arrived. All three mean
+    # something different here, so all three are handled rather than squashed.
+    with :ok <- check_amount(amount),
+         {:ok, customer_id} when not is_nil(customer_id) <-
+           resolve(node, p, "customer", "customers", Customer),
+         {:ok, invoice_id} <- resolve(node, p, "invoice", "invoices", Invoice) do
+      write_receipt(node, r, amount, customer_id, invoice_id)
+    else
+      {:error, why} ->
+        {"refused", why}
+
+      # Named but not here yet. Held rather than refused: the desk offers it
+      # again, and money must not be dropped because its invoice was in the
+      # next batch.
+      {:wait, why} ->
+        {"pending", why}
+
+      # No customer named at all. A receipt has to belong to somebody.
+      {:ok, nil} ->
+        {"refused", "a payment has to say which customer it came from"}
+    end
+  end
+
+  defp check_amount(nil), do: {:error, "a payment needs an amount"}
+
+  defp check_amount(amount) do
+    if Decimal.compare(amount, 0) == :gt,
+      do: :ok,
+      else: {:error, "a payment needs an amount above zero"}
+  end
+
+  defp write_receipt(node, r, amount, customer_id, invoice_id) do
+    p = r.payload
+    date = payment_date(p)
+
+    Repo.transact(fn ->
+      receipt =
+        Repo.insert!(%Receipt{
+          # The office's own series. A desk has no receipt numbering of its
+          # own — unlike an invoice, which arrives with the number it was
+          # printed under and keeps it.
+          number: Company.next_number("receipt", date, Receipt, :number),
+          date: date,
+          customer_id: customer_id,
+          mode: text(p["payment_method"]) || "cash",
+          amount: amount,
+          notes: text(p["notes"]),
+          # The till, not a person. Users are deliberately not synced, so there
+          # is nobody here to credit, and naming the till is the true answer.
+          created_by: node.name,
+          uid: r.uid,
+          node_id: node.id,
+          # A desk cannot know this office's period lock and must not be
+          # refused for it, so the row is taken and flagged — exactly as a desk
+          # invoice already is.
+          posted_after_lock: Company.locked?(date)
+        })
+
+      # Allocated to the invoice it names, so the bill reads as settled. A
+      # payment against no invoice is money on account, which is a real case:
+      # the receipt stands on its own and the customer's balance still moves.
+      if invoice_id do
+        Repo.insert!(%ReceiptAllocation{
+          receipt_id: receipt.id,
+          invoice_id: invoice_id,
+          amount: amount
+        })
+      end
+
+      {:ok, receipt}
+    end)
+    |> case do
+      {:ok, receipt} ->
+        Sales.broadcast_receipt(receipt)
+        {"applied", nil}
+
+      {:error, reason} ->
+        {"refused", "could not record the payment: #{inspect(reason)}"}
+    end
+  end
+
+  defp payment_date(p) do
+    case Date.from_iso8601(text(p["date"]) || "") do
+      {:ok, date} -> date
+      _ -> Date.utc_today()
+    end
+  end
+
+  defp decimal(value) when is_number(value), do: Decimal.from_float(value / 1)
+
+  defp decimal(value) when is_binary(value) do
+    case Decimal.parse(value) do
+      {d, ""} -> d
+      _ -> nil
+    end
+  end
+
+  defp decimal(%Decimal{} = d), do: d
+  defp decimal(_), do: nil
 
   defp apply_raw(node, r) do
     existing = Repo.get_by(RawRow, table_name: r.table, uid: r.uid)
