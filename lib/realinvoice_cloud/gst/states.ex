@@ -194,7 +194,23 @@ defmodule RealinvoiceCloud.Gst.States do
       iex> RealinvoiceCloud.Gst.States.abbreviation("Karnataka")
       "KA"
   """
-  def abbreviation(name) when is_binary(name), do: Map.get(@abbreviation_by_name, name)
+  @abbreviations_set @abbreviation_by_name |> Map.values() |> MapSet.new()
+
+  def abbreviation(name) when is_binary(name) do
+    case Map.get(@abbreviation_by_name, name) do
+      nil ->
+        # Already a two-letter code, so there is nothing to abbreviate. Worth handling
+        # rather than returning nil: the column is only validated for length, so a code
+        # can be stored in it, and a nil here reaches a desk as a null place of supply —
+        # which its own schema refuses, losing the record. Found by pointing a real desk
+        # at a real back office.
+        if MapSet.member?(@abbreviations_set, name), do: name, else: nil
+
+      abbreviation ->
+        abbreviation
+    end
+  end
+
   def abbreviation(_name), do: nil
 
   @doc """
