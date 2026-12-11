@@ -20,6 +20,10 @@ defmodule RealinvoiceCloudWeb.Plugs.RequireSyncAuth do
   """
   import Plug.Conn
 
+  # Aliased rather than imported bare: `Node` is an Erlang module, and shadowing it
+  # inside a plug that does network work is the kind of thing that reads fine and
+  # surprises somebody later.
+  alias RealinvoiceCloud.Connectivity.Node, as: DeskNode
   alias RealinvoiceCloud.Connectivity.Nodes
   alias RealinvoiceCloud.Connectivity.Nonce
   alias RealinvoiceCloud.Connectivity.RateLimiter
@@ -35,13 +39,28 @@ defmodule RealinvoiceCloudWeb.Plugs.RequireSyncAuth do
          {:ok, token} <- extract_token(conn),
          {:ok, node, which} <- authenticate(conn, token),
          :ok <- limit(conn, {:node, node.id}, config(:requests_per_minute, 60)),
-         {:ok, conn} <- check_signature(conn, node, which) do
+         {:ok, conn} <- check_signature(conn, node, which),
+         :ok <- check_not_paused(node) do
       conn
       |> assign(:sync_node, Nodes.touch_last_seen(node))
       |> assign(:store_node_id, node.name)
     else
       {:halt, conn} -> conn
       {:reject, status, code, detail} -> reject(conn, status, code, detail)
+    end
+  end
+
+  # Last, deliberately. A paused desk is a desk in good standing that has been asked to
+  # stop sending for now, so it still goes through HTTPS, the token, the rate limit and
+  # the signature first — pausing must not become a way to skip any of them. Added to the
+  # end of the chain rather than reordering it.
+  defp check_not_paused(node) do
+    if DeskNode.paused?(node) do
+      {:reject, 423, "paused",
+       "the back office has paused syncing for this desk; it will resume when somebody " <>
+         "turns it back on there"}
+    else
+      :ok
     end
   end
 

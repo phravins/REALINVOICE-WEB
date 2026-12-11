@@ -31,6 +31,12 @@ defmodule RealinvoiceCloud.Connectivity.Node do
     field :signing_secret_encrypted, :binary, redact: true
     field :signing_mode, :string, default: "signed"
     field :status, :string, default: "active"
+    # Separate from `status` on purpose: pausing is "stop sending for now" and
+    # leaves the credentials alone, while revoking is a security action that
+    # takes them away. A desk can be both, and lifting one must not lift the
+    # other.
+    field :sync_paused, :boolean, default: false
+    field :sync_paused_at, :utc_datetime
     field :last_seen_at, :utc_datetime
     field :token_expires_at, :utc_datetime
     field :rotated_at, :utc_datetime
@@ -80,7 +86,34 @@ defmodule RealinvoiceCloud.Connectivity.Node do
     |> validate_inclusion(:signing_mode, @signing_modes)
   end
 
-  @doc "Whether this node may currently sync."
+  @doc """
+  Pauses or resumes a desk.
+
+  `sync_paused_at` records when, so the Connectivity screen can say how long a
+  desk has been quiet — a desk paused this morning and one paused in March are
+  not the same situation, and only one of them is probably a mistake.
+  """
+  def pause_changeset(node, paused) when is_boolean(paused) do
+    change(node,
+      sync_paused: paused,
+      sync_paused_at: if(paused, do: DateTime.utc_now(:second), else: nil)
+    )
+  end
+
+  @doc """
+  Whether this node's credentials are in force.
+
+  Says nothing about pausing: a paused desk is still a desk in good standing,
+  and the two questions are answered separately so that neither can be mistaken
+  for the other.
+  """
   def active?(%__MODULE__{status: "active"}), do: true
   def active?(%__MODULE__{}), do: false
+
+  @doc "Whether this node may sync right now — credentials in force AND not paused."
+  def syncing?(%__MODULE__{} = node), do: active?(node) and not paused?(node)
+
+  @doc "Whether the office has told this desk to stop sending for now."
+  def paused?(%__MODULE__{sync_paused: true}), do: true
+  def paused?(%__MODULE__{}), do: false
 end

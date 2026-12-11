@@ -146,6 +146,38 @@ defmodule RealinvoiceCloud.Connectivity.Nodes do
     end
   end
 
+  @doc """
+  Stops a desk syncing, without touching its credentials.
+
+  Not the same as revoking, and deliberately not a third `status`. Revoking is
+  a security action: the token stops working and the desk has to be issued a
+  new one. Pausing is "stop sending for now" — a counter being rebuilt, a till
+  that is double-posting, a shop shut for the season — and it has to be
+  reversible with one switch.
+  """
+  def pause_node(%Scope{} = scope, %Node{} = node) do
+    with :ok <- Permissions.authorize(scope, :manage_nodes) do
+      audited_update(
+        scope,
+        Node.pause_changeset(node, true),
+        "node.pause",
+        &"Paused syncing for #{&1.name}"
+      )
+    end
+  end
+
+  @doc "Lets a paused desk sync again. Does not reinstate a revoked one."
+  def resume_node(%Scope{} = scope, %Node{} = node) do
+    with :ok <- Permissions.authorize(scope, :manage_nodes) do
+      audited_update(
+        scope,
+        Node.pause_changeset(node, false),
+        "node.resume",
+        &"Resumed syncing for #{&1.name}"
+      )
+    end
+  end
+
   defp audited_update(scope, changeset, action, summary) do
     Repo.transact(fn ->
       with {:ok, saved} <- Repo.update(changeset) do
