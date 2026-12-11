@@ -30,6 +30,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskPull do
   alias RealinvoiceCloud.Connectivity.{Change, Node, RawRow, Tombstone}
   alias RealinvoiceCloud.Gst.States
   alias RealinvoiceCloud.Repo
+  alias RealinvoiceCloud.Sales
   alias RealinvoiceCloud.Sales.{Customer, Invoice}
 
   @default_limit 200
@@ -81,11 +82,8 @@ defmodule RealinvoiceCloud.Connectivity.DeskPull do
         []
 
       tombstone ->
-        [
-          row(change, "delete", {tombstone.deleted_at_ms, tombstone.origin_node}, %{
-            "uid" => change.uid
-          })
-        ]
+        payload = merged_into(%{"uid" => change.uid}, change)
+        [row(change, "delete", {tombstone.deleted_at_ms, tombstone.origin_node}, payload)]
     end
   end
 
@@ -132,6 +130,18 @@ defmodule RealinvoiceCloud.Connectivity.DeskPull do
       raw -> [row(change, "update", {raw.updated_at_ms, raw.origin_node}, raw.payload)]
     end
   end
+
+  # A customer deleted by a merge names the record it was merged into. A desk that
+  # holds the two as one record (it saw them under one mobile) then retires the
+  # merged-away uid and keeps the customer, where an ordinary deletion removes it.
+  defp merged_into(payload, %Change{table_name: "customers", uid: uid}) do
+    case Sales.customer_for_uid(uid) do
+      %Customer{uid: kept} -> Map.put(payload, "merged_into", kept)
+      nil -> payload
+    end
+  end
+
+  defp merged_into(payload, _change), do: payload
 
   defp row(change, op, {ms, origin}, payload) do
     %{
