@@ -501,6 +501,15 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
 
       {:ok, _} = Sales.merge_customers(owner_scope(), kept, desk_customer)
 
+      # The tombstone names the record it was merged into: a desk that holds the two
+      # as one record must retire the uid, not delete the customer.
+      %{"rows" => rows} = pull(ctx.other_token)
+
+      assert %{"payload" => %{"merged_into" => merged_into}} =
+               Enum.find(rows, &(&1["op"] == "delete" and &1["uid"] == desk_customer.uid))
+
+      assert merged_into == kept.uid
+
       # The till still names its own row 7.
       header = invoice_payload(%{"subtotal" => 8500.0})
 

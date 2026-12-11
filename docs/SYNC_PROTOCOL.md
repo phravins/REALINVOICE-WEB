@@ -299,7 +299,10 @@ one mobile. The owner merges them on the web (Customers → Possible duplicates,
   `kept` ("merged in the office into …") and never brings it back.
 * stamps the kept record strictly **after** the tombstone, and both after any
   stamp either record already carried (a desk's clock may run up to five
-  minutes ahead).
+  minutes ahead);
+* names the kept record in the tombstone: the pulled `delete` row's payload is
+  `{"uid": …, "merged_into": <kept uid>}`. Taken from `customer_aliases`, so it
+  names the current survivor even after a later merge.
 
 The ordering matters because a desk has usually joined the two already. The
 desktop app never rewrites a uid: when a second record arrives under a mobile it
@@ -309,3 +312,11 @@ kept record were the older of the two, the tombstone would win: a desk would
 delete the customer the owner kept, or keep it (when its bills point at it) and
 refuse every later office edit. With the kept record later, the desk ends with
 one customer under the office's details and its bills still linked.
+
+`merged_into` is what lets a desk tell a merge from a deletion. To a desk, a
+deletion of either uid of one record deletes the record (clearing shared sample
+data on one node has to clear it on the others). A tombstone that names a kept
+uid which is the same record there only retires the merged-away uid: the row is
+neither deleted nor re-made, and keeps its local id. Desks that predate this
+field treat the tombstone as an ordinary deletion and recover through the later
+kept record, which brings the customer back.
