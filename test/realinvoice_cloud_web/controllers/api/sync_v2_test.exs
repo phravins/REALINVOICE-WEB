@@ -11,6 +11,7 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
   import RealinvoiceCloud.NodesFixtures
 
   alias RealinvoiceCloud.Catalogue
+  alias RealinvoiceCloud.Company
   alias RealinvoiceCloud.Catalogue.Item
   alias RealinvoiceCloud.Connectivity.{InboxRow, Journal}
   alias RealinvoiceCloud.Repo
@@ -728,6 +729,41 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
       %{"rows" => [pulled]} = pull(ctx.till_token)
       assert pulled["payload"]["mobile"] == "9111111111"
       assert pulled["origin_node"] == "CLOUD"
+    end
+
+    test "the company profile reaches every desk, in the desk's own names", ctx do
+      {:ok, _} =
+        Company.update_profile(owner_scope(), %{
+          "legal_name" => "Kaveri Hardware Pvt Ltd",
+          "trade_name" => "Kaveri Hardware",
+          "gstin" => "29AACCN5678K1ZS",
+          "state" => "Karnataka",
+          "address" => "12 MG Road, Bengaluru",
+          "invoice_terms" => "Goods once sold are not taken back."
+        })
+
+      %{"rows" => [row], "cursor" => cursor} = pull(ctx.till_token)
+      assert row["table_name"] == "company_profile"
+      assert row["uid"] == Journal.company_uid()
+      assert row["origin_node"] == "CLOUD"
+      # The desk compares two-letter codes when it splits GST.
+      assert row["payload"]["state"] == "KA"
+      assert row["payload"]["legal_name"] == "Kaveri Hardware Pvt Ltd"
+      assert row["payload"]["trade_name"] == "Kaveri Hardware"
+      assert row["payload"]["gstin"] == "29AACCN5678K1ZS"
+      assert row["payload"]["pan"] == "AACCN5678K"
+      assert row["payload"]["invoice_terms"] == "Goods once sold are not taken back."
+
+      # Every desk, and nothing more until it changes again.
+      assert [%{"uid" => _}] = pull(ctx.other_token)["rows"]
+      assert pull(ctx.till_token, cursor)["rows"] == []
+
+      # A second save in the same second still arrives as the newer one: the
+      # stamp is the journal entry's, not the profile's whole-second updated_at.
+      {:ok, _} = Company.update_profile(owner_scope(), %{"trade_name" => "Kaveri Traders"})
+      %{"rows" => [again]} = pull(ctx.till_token, cursor)
+      assert again["payload"]["trade_name"] == "Kaveri Traders"
+      assert again["updated_at_ms"] > row["updated_at_ms"]
     end
 
     test "a page is limited and the cursor moves through it", ctx do
