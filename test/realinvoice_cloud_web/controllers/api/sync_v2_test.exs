@@ -641,21 +641,29 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
   end
 
   describe "tables kept as sent" do
-    test "a price list is kept and relayed; a payment is kept but not relayed", ctx do
+    test "a price list is kept and relayed to the other desks", ctx do
       price_list = %{"uid" => Ecto.UUID.generate(), "name" => "Wholesale"}
-      payment = %{"uid" => Ecto.UUID.generate(), "amount" => 500.0, "customer_id" => 7}
 
-      response =
-        push_rows(ctx.till_token, [
-          row(1, "price_lists", 2, price_list),
-          row(2, "payments", 9, payment)
-        ])
-
-      assert statuses(response) == ["applied", "applied"]
+      assert statuses(push_rows(ctx.till_token, [row(1, "price_lists", 2, price_list)])) ==
+               ["applied"]
 
       rows = pull(ctx.other_token)["rows"]
       assert [%{"table_name" => "price_lists", "payload" => %{"name" => "Wholesale"}}] = rows
+    end
 
+    test "a payment is no longer kept as sent — it is posted as a receipt", ctx do
+      # This used to assert "applied" for a payment that was filed in
+      # `sync_raw_rows` and never posted, which is how money taken at a counter
+      # could leave the office still showing the full amount owing. Payments are
+      # now receipts; see `sync_payment_test.exs`.
+      #
+      # A payment naming a customer the office has never seen WAITS rather than
+      # being quietly kept: the customer may be in a later batch.
+      payment = %{"uid" => Ecto.UUID.generate(), "amount" => 500.0, "customer_id" => 7}
+
+      assert statuses(push_rows(ctx.till_token, [row(2, "payments", 9, payment)])) == ["pending"]
+
+      # And a payment is still a ledger row, so sync may not delete one.
       assert statuses(push_rows(ctx.till_token, [row(3, "payments", 9, payment, "delete")])) == [
                "refused"
              ]
