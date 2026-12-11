@@ -297,6 +297,15 @@ one mobile. The owner merges them on the web (Customers → Possible duplicates,
 * deletes it with a tombstone and journals the kept record, so every desk drops
   one and holds the other. A desk edit to the merged-away uid is answered
   `kept` ("merged in the office into …") and never brings it back.
+* stamps the kept record strictly **after** the tombstone, and both after any
+  stamp either record already carried (a desk's clock may run up to five
+  minutes ahead).
 
-The desktop app keeps a merged-away record its own bills point at, and adopts the
-kept record's uid for it when that record arrives under the same mobile.
+The ordering matters because a desk has usually joined the two already. The
+desktop app never rewrites a uid: when a second record arrives under a mobile it
+holds, it files one uid as an alias of the other (`uid_aliases`). The tombstone
+and the kept record then land on the same row there, in journal order. If the
+kept record were the older of the two, the tombstone would win: a desk would
+delete the customer the owner kept, or keep it (when its bills point at it) and
+refuse every later office edit. With the kept record later, the desk ends with
+one customer under the office's details and its bills still linked.

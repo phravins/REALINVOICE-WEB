@@ -961,10 +961,23 @@ defmodule RealinvoiceCloud.Sales do
             |> Enum.filter(&(blank?(Map.get(survivor, &1)) and not blank?(Map.get(loser, &1))))
             |> Map.new(&{&1, Map.get(loser, &1)})
 
+          # A desk that holds both customers under one mobile number has already
+          # made them one record (one uid an alias of the other), so the tombstone
+          # and the kept record land on the same row there. The kept record must
+          # be the later of the two, or the tombstone wins: the desk would delete
+          # the customer the owner chose to keep, or keep it and lose every later
+          # office edit. Both also beat any stamp a desk gave either customer,
+          # since a desk's clock may run up to five minutes ahead of this one.
+          deleted_at =
+            Enum.max([Journal.now_ms(), loser.updated_at_ms + 1, survivor.updated_at_ms + 1])
+
           with {:ok, kept} <-
                  survivor
                  |> Ecto.Changeset.change(filled)
-                 |> Journal.stamp_office()
+                 |> Ecto.Changeset.change(
+                   updated_at_ms: deleted_at + 1,
+                   origin_node: Journal.office()
+                 )
                  |> Repo.update(),
                {:ok, _alias} <-
                  Repo.insert(%RealinvoiceCloud.Sales.CustomerAlias{
@@ -984,7 +997,7 @@ defmodule RealinvoiceCloud.Sales do
             Journal.tombstone!(
               "customers",
               loser.uid,
-              {Journal.now_ms(), Journal.office()},
+              {deleted_at, Journal.office()},
               "merged into #{kept.name}"
             )
 

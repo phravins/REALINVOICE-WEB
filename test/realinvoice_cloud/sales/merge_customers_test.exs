@@ -9,7 +9,7 @@ defmodule RealinvoiceCloud.Sales.MergeCustomersTest do
   import RealinvoiceCloud.BillingFixtures
 
   alias RealinvoiceCloud.{Audit, Company, Repo, Sales}
-  alias RealinvoiceCloud.Connectivity.{Change, Tombstone}
+  alias RealinvoiceCloud.Connectivity.{Change, Merge, Tombstone}
   alias RealinvoiceCloud.Sales.{Customer, CustomerAlias, Invoice}
 
   defp pair do
@@ -62,6 +62,48 @@ defmodule RealinvoiceCloud.Sales.MergeCustomersTest do
 
     assert Enum.any?(Audit.list_events(%{action: "customer.merge"}))
     assert Sales.duplicate_customer_groups() == []
+  end
+
+  # A desk that holds both records under one mobile number has already made
+  # them one row, the merged-away uid an alias of the kept one (or the other way
+  # round). The tombstone and the kept record then land on that same row, in
+  # journal order, and the desk decides each by the shared merge rule.
+  test "on a desk that holds both as one record, the kept record outlives the tombstone" do
+    {kept, merged} = pair()
+    # The desks' stamps, the second one from a desk whose clock runs ahead.
+    ahead = RealinvoiceCloud.Connectivity.Journal.now_ms() + 240_000
+
+    kept =
+      kept |> Ecto.Changeset.change(updated_at_ms: 1_000, origin_node: "POS-01") |> Repo.update!()
+
+    merged =
+      merged
+      |> Ecto.Changeset.change(updated_at_ms: ahead, origin_node: "POS-02")
+      |> Repo.update!()
+
+    assert {:ok, result} = Sales.merge_customers(owner_scope(), kept, merged)
+
+    tomb = Repo.get_by!(Tombstone, table_name: "customers", uid: merged.uid)
+    tomb_stamp = {tomb.deleted_at_ms, tomb.origin_node}
+    kept_stamp = {result.updated_at_ms, result.origin_node}
+
+    # The row as the desk last saw it, from whichever desk was ahead.
+    held = {ahead, "POS-02"}
+    assert Merge.decide("customers", held, tomb_stamp, "delete") == :accept
+
+    assert Merge.decide("customers", tomb_stamp, kept_stamp, "update") == :accept,
+           "the tombstone must not outrank the record the owner kept"
+
+    # Journal order matches: the delete is sent before the kept record.
+    seqs =
+      Repo.all(
+        from c in Change,
+          where: c.table_name == "customers" and c.uid in [^kept.uid, ^merged.uid],
+          order_by: c.server_seq,
+          select: {c.uid, c.op}
+      )
+
+    assert Enum.take(seqs, -2) == [{merged.uid, "delete"}, {kept.uid, "upsert"}]
   end
 
   test "only the owner merges" do
