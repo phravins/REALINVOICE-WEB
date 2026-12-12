@@ -33,6 +33,17 @@ defmodule RealinvoiceCloud.Connectivity.Journal do
 
   @office "CLOUD"
 
+  # The company profile is one record with no uid of its own; the journal names it
+  # by this fixed one, which desks also use as the row's identity.
+  @company_table "company_profile"
+  @company_uid "00000000-0000-4000-8000-00000000c0de"
+
+  @doc "The table name desks receive the company profile under."
+  def company_table, do: @company_table
+
+  @doc "The fixed uid the company profile is journalled and pulled under."
+  def company_uid, do: @company_uid
+
   @doc "The origin name of writes made in the back office."
   def office, do: @office
 

@@ -11,6 +11,7 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
   import RealinvoiceCloud.NodesFixtures
 
   alias RealinvoiceCloud.Catalogue
+  alias RealinvoiceCloud.Company
   alias RealinvoiceCloud.Catalogue.Item
   alias RealinvoiceCloud.Connectivity.{InboxRow, Journal}
   alias RealinvoiceCloud.Repo
@@ -106,6 +107,18 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
       },
       overrides
     )
+  end
+
+  # An invoice of one undiscounted 8,500 line at 18%.
+  defp one_line_invoice do
+    invoice_payload(%{
+      "pre_discount_subtotal" => 8500.0,
+      "subtotal" => 8500.0,
+      "cgst" => 765.0,
+      "sgst" => 765.0,
+      "grand_total" => 10_030.0,
+      "amount_due" => 10_030.0
+    })
   end
 
   defp line_payload(overrides) do
@@ -356,6 +369,43 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
       ])
 
       assert Repo.aggregate(Invoice, :count) == 1
+    end
+
+    test "a desk's HSN codes are kept, on the item and on the line it billed", ctx do
+      item = item_payload(%{"item_code" => "CBL-CAT7", "barcode" => nil, "hsn_sac" => "8544 49"})
+      push_rows(ctx.till_token, [row(5, "items", 5, item)])
+      assert Repo.get_by!(Item, uid: item["uid"]).hsn_sac == "854449"
+
+      push_rows(ctx.till_token, [
+        row(10, "invoices", 30, one_line_invoice()),
+        row(11, "invoice_lines", 90, line_payload(%{"hsn_sac" => "85444999"}))
+      ])
+
+      [stored] = Repo.all(InvoiceLine)
+      assert stored.hsn_sac == "85444999"
+    end
+
+    test "a line from a desk that sends no code takes the item's", ctx do
+      item = Repo.one!(from i in Item, where: i.item_code == "CBL-CAT6")
+      item |> Ecto.Changeset.change(hsn_sac: "8544") |> Repo.update!()
+
+      push_rows(ctx.till_token, [
+        row(10, "invoices", 30, one_line_invoice()),
+        row(11, "invoice_lines", 90, line_payload(%{}))
+      ])
+
+      [stored] = Repo.all(InvoiceLine)
+      assert stored.hsn_sac == "8544"
+    end
+
+    test "a code that is not one is dropped, not a reason to refuse the bill", ctx do
+      push_rows(ctx.till_token, [
+        row(10, "invoices", 30, one_line_invoice()),
+        row(11, "invoice_lines", 90, line_payload(%{"hsn_sac" => "85A4"}))
+      ])
+
+      [stored] = Repo.all(InvoiceLine)
+      assert stored.hsn_sac == nil
     end
 
     test "a discounted line is stored at its taxable value", ctx do
@@ -728,6 +778,41 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
       %{"rows" => [pulled]} = pull(ctx.till_token)
       assert pulled["payload"]["mobile"] == "9111111111"
       assert pulled["origin_node"] == "CLOUD"
+    end
+
+    test "the company profile reaches every desk, in the desk's own names", ctx do
+      {:ok, _} =
+        Company.update_profile(owner_scope(), %{
+          "legal_name" => "Kaveri Hardware Pvt Ltd",
+          "trade_name" => "Kaveri Hardware",
+          "gstin" => "29AACCN5678K1ZS",
+          "state" => "Karnataka",
+          "address" => "12 MG Road, Bengaluru",
+          "invoice_terms" => "Goods once sold are not taken back."
+        })
+
+      %{"rows" => [row], "cursor" => cursor} = pull(ctx.till_token)
+      assert row["table_name"] == "company_profile"
+      assert row["uid"] == Journal.company_uid()
+      assert row["origin_node"] == "CLOUD"
+      # The desk compares two-letter codes when it splits GST.
+      assert row["payload"]["state"] == "KA"
+      assert row["payload"]["legal_name"] == "Kaveri Hardware Pvt Ltd"
+      assert row["payload"]["trade_name"] == "Kaveri Hardware"
+      assert row["payload"]["gstin"] == "29AACCN5678K1ZS"
+      assert row["payload"]["pan"] == "AACCN5678K"
+      assert row["payload"]["invoice_terms"] == "Goods once sold are not taken back."
+
+      # Every desk, and nothing more until it changes again.
+      assert [%{"uid" => _}] = pull(ctx.other_token)["rows"]
+      assert pull(ctx.till_token, cursor)["rows"] == []
+
+      # A second save in the same second still arrives as the newer one: the
+      # stamp is the journal entry's, not the profile's whole-second updated_at.
+      {:ok, _} = Company.update_profile(owner_scope(), %{"trade_name" => "Kaveri Traders"})
+      %{"rows" => [again]} = pull(ctx.till_token, cursor)
+      assert again["payload"]["trade_name"] == "Kaveri Traders"
+      assert again["updated_at_ms"] > row["updated_at_ms"]
     end
 
     test "a page is limited and the cursor moves through it", ctx do

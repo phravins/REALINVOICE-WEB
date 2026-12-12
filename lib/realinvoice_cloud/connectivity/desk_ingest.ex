@@ -390,6 +390,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
     |> take(p, "tax_rate", "tax_rate", &decimal(&1, 2))
     |> take(p, "uom", "uom", &text/1)
     |> take(p, "barcode", "barcode", &text/1)
+    |> take(p, "hsn_sac", "hsn_sac", &hsn/1)
   end
 
   defp take(attrs, payload, from, to, convert) do
@@ -662,6 +663,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
       "tax_rate" => decimal(p["tax_rate"], 2),
       "discount" => discount_percent(gross, taxable),
       "line_total" => taxable,
+      "hsn_sac" => line_hsn(p, item_id),
       "client_id" => Integer.to_string(line.row_id),
       "node_id" => node.id
     }
@@ -679,6 +681,30 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
       "client_id" => Integer.to_string(line.row_id),
       "node_id" => node.id
     }
+  end
+
+  # The code the desk billed the line under, frozen there when the line was
+  # written. A desk that predates the field sends none, and the line takes this
+  # server's code for the item, as an office invoice would.
+  defp line_hsn(p, item_id) do
+    if Map.has_key?(p, "hsn_sac") do
+      hsn(p["hsn_sac"])
+    else
+      Repo.one(from i in Item, where: i.id == ^item_id, select: i.hsn_sac)
+    end
+  end
+
+  # An HSN/SAC code as the item changeset accepts it, or nil. A desk checks the
+  # same rule, so nil here is a version skew, and dropping the code is better
+  # than refusing a bill the till has already issued.
+  defp hsn(value) do
+    case value |> text() |> Item.normalise_hsn() do
+      code when is_binary(code) ->
+        if Regex.match?(~r/^[0-9]{4}([0-9]{2}){0,2}$/, code), do: code, else: nil
+
+      nil ->
+        nil
+    end
   end
 
   # The desk's line and invoice discounts, as the one percentage an office line

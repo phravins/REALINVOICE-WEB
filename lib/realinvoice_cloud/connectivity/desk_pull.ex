@@ -16,7 +16,9 @@ defmodule RealinvoiceCloud.Connectivity.DeskPull do
       kept as sent (price lists, quotations) — written by the office or by any
       other desk;
     * the office's cancellation of one of **this desk's** invoices
-      (`invoice_cancellations`), and nothing about any other desk's documents.
+      (`invoice_cancellations`), and nothing about any other desk's documents;
+    * the business profile (`company_profile`) every desk prints as the
+      supplier on its invoices, whenever the owner saves it.
 
   A desk is never sent a change it wrote itself. Each row is the record as it
   stands now, with its current stamp, so a page re-pulled after a retry merges
@@ -27,7 +29,9 @@ defmodule RealinvoiceCloud.Connectivity.DeskPull do
   import Ecto.Query, warn: false
 
   alias RealinvoiceCloud.Catalogue.Item
-  alias RealinvoiceCloud.Connectivity.{Change, Node, RawRow, Tombstone}
+  alias RealinvoiceCloud.Company
+  alias RealinvoiceCloud.Company.Profile
+  alias RealinvoiceCloud.Connectivity.{Change, Journal, Node, RawRow, Tombstone}
   alias RealinvoiceCloud.Gst.States
   alias RealinvoiceCloud.Repo
   alias RealinvoiceCloud.Sales
@@ -102,6 +106,15 @@ defmodule RealinvoiceCloud.Connectivity.DeskPull do
       nil -> []
       item -> [row(change, "update", stamp(item), item_payload(item))]
     end
+  end
+
+  # The business profile a desk prints as the supplier on its own invoices. One
+  # record; the stamp is the journal entry's own time, which is unique per save
+  # (the profile's updated_at is whole seconds) and the same on every re-pull.
+  defp render(%Change{table_name: "company_profile"} = change) do
+    profile = Company.profile()
+    ms = DateTime.to_unix(change.inserted_at, :millisecond)
+    [row(change, "update", {ms, Journal.office()}, company_payload(profile))]
   end
 
   defp render(%Change{table_name: "invoice_cancellations"} = change) do
@@ -181,6 +194,27 @@ defmodule RealinvoiceCloud.Connectivity.DeskPull do
       "uom" => item.uom || "NOS",
       "barcode" => item.barcode,
       "hsn_sac" => item.hsn_sac
+    }
+  end
+
+  # The desktop's names. Its state is the two-letter code its GST split compares
+  # against a customer's place of supply.
+  defp company_payload(%Profile{} = p) do
+    %{
+      "uid" => Journal.company_uid(),
+      "legal_name" => p.legal_name,
+      "trade_name" => p.trade_name,
+      "address" => p.address,
+      "state" => States.abbreviation(p.state),
+      "gstin" => p.gstin,
+      "pan" => p.pan,
+      "phone" => p.phone,
+      "email" => p.email,
+      "bank_name" => p.bank_name,
+      "bank_account" => p.bank_account,
+      "ifsc" => p.ifsc,
+      "upi_id" => p.upi_id,
+      "invoice_terms" => p.invoice_terms
     }
   end
 

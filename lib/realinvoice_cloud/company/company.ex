@@ -19,6 +19,7 @@ defmodule RealinvoiceCloud.Company do
   alias RealinvoiceCloud.Company.FinancialYear
   alias RealinvoiceCloud.Company.NumberSeries
   alias RealinvoiceCloud.Company.Profile
+  alias RealinvoiceCloud.Connectivity.Journal
   alias RealinvoiceCloud.Gst.States
   alias RealinvoiceCloud.Repo
 
@@ -59,6 +60,10 @@ defmodule RealinvoiceCloud.Company do
             summary: "Updated the company profile",
             changes: Audit.diff(changeset)
           )
+
+          # Every billing desk prints these details on its own invoices, so a
+          # change is journalled for them to pull, in the same transaction.
+          Journal.record!(Journal.company_table(), Journal.company_uid())
 
           {:ok, saved}
         end
