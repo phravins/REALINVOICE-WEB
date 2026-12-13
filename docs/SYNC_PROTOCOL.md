@@ -320,3 +320,12 @@ uid which is the same record there only retires the merged-away uid: the row is
 neither deleted nor re-made, and keeps its local id. Desks that predate this
 field treat the tombstone as an ordinary deletion and recover through the later
 kept record, which brings the customer back.
+
+## Tested against the real desktop
+
+`test/e2e/desk_sync` runs two billing desks built from the desktop app's own sync core
+(its `main` branch) against this server, and checks both databases: signed push and
+pull, series numbers, desk payments posted as receipts (once, however often a batch is
+resent), the company profile, HSN codes, billing addresses, office invoices kept off the
+desks, office cancellations and customer merges. CI runs it on every pull request; its
+README says how to run it locally.

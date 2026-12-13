@@ -1,0 +1,19 @@
+# A billing desk for the desk-sync check: the desktop app's own sync core, driven from
+# the command line. See ../README.md.
+#
+# The core comes from the desktop repository's main branch, and no lockfile is kept, so
+# every run tests this server against the desktop as it is today.
+[package]
+name = "desk-sync-desk"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+realinvoice-core = { git = "https://github.com/phravins/realinvoice", branch = "main" }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "macros"] }
+serde_json = "1"
+rusqlite = { version = "0.40", features = ["bundled"] }
+
+# Not part of any workspace above it.
+[workspace]
