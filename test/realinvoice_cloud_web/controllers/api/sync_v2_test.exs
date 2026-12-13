@@ -167,6 +167,30 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
       assert p["credit_limit"] == 5000.0
     end
 
+    test "a desk's billing address is kept, and an edit that leaves it out keeps it", ctx do
+      payload = customer_payload(%{"address" => "4 Anna Salai\nChennai 600002"})
+      push_rows(ctx.till_token, [row(1, "customers", 7, payload)])
+      assert Repo.get_by!(Customer, uid: payload["uid"]).address == "4 Anna Salai\nChennai 600002"
+
+      push_rows(ctx.till_token, [
+        Map.put(
+          row(
+            2,
+            "customers",
+            7,
+            Map.delete(Map.put(payload, "name", "Renamed"), "address"),
+            "update"
+          ),
+          "updated_at_ms",
+          Journal.now_ms() + 1
+        )
+      ])
+
+      stored = Repo.get_by!(Customer, uid: payload["uid"])
+      assert stored.name == "Renamed"
+      assert stored.address == "4 Anna Salai\nChennai 600002"
+    end
+
     test "a desk is never sent its own change back", ctx do
       push_rows(ctx.till_token, [row(1, "customers", 7, customer_payload())])
       assert pull(ctx.till_token)["rows"] == []
