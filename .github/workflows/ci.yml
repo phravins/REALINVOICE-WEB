@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OTP_VERSION: "27"
+  ELIXIR_VERSION: "1.18.4"
+
+jobs:
+  # The precommit checks, in a form that fails instead of rewriting files.
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: mix-test-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-${{ hashFiles('mix.lock') }}
+          restore-keys: mix-test-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-
+      - run: mix deps.get
+      - run: mix deps.unlock --check-unused
+      - run: mix compile --warnings-as-errors --force
+      - run: mix format --check-formatted
+      # Printed invoices and vouchers inline the built stylesheet, and their tests read it.
+      - run: mix assets.setup
+      - run: mix assets.build
+      - run: mix test
+
+  # Two real billing desks, built from the desktop app's own sync core on its main
+  # branch, against this server running. See test/e2e/desk_sync/README.md.
+  desk-sync:
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: dev
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: mix-dev-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-${{ hashFiles('mix.lock') }}
+          restore-keys: mix-dev-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            test/e2e/desk_sync/desk/target
+          # No lockfile is kept, so the desktop's main is fetched fresh each run; the
+          # cache only saves rebuilding what has not changed.
+          key: desk-${{ runner.os }}-${{ hashFiles('test/e2e/desk_sync/desk/Cargo.toml', 'test/e2e/desk_sync/desk/src/**') }}
+          restore-keys: desk-${{ runner.os }}-
+
+      - run: mix deps.get
+      - name: Database, with the seeded owner
+        run: mix ecto.setup
+      - name: Build the desk
+        run: cargo build --manifest-path test/e2e/desk_sync/desk/Cargo.toml
+      - name: Start the server
+        run: |
+          mix compile
+          nohup mix phx.server > server.log 2>&1 &
+          for i in $(seq 1 90); do
+            curl -sf -o /dev/null http://localhost:4000/users/log-in && exit 0
+            sleep 2
+          done
+          cat server.log
+          exit 1
+      - name: Desk-sync check
+        run: mix run test/e2e/desk_sync/run.exs
+      - name: Server log
+        if: failure()
+        run: tail -n 300 server.log

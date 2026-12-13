@@ -138,24 +138,46 @@ defmodule RealinvoiceCloudWeb.SyncPaymentTest do
 
     rows = [
       desk_row(80, "items", item_uid, now, %{
-        "uid" => item_uid, "item_code" => "BOLT-SAME", "description" => "Hex bolt",
-        "rate" => 250.0, "tax_rate" => 18.0, "uom" => "NOS"
+        "uid" => item_uid,
+        "item_code" => "BOLT-SAME",
+        "description" => "Hex bolt",
+        "rate" => 250.0,
+        "tax_rate" => 18.0,
+        "uom" => "NOS"
       }),
       desk_row(81, "invoices", invoice_uid, now, %{
-        "uid" => invoice_uid, "invoice_no" => "RI-S-2026-0001", "date" => "2026-12-11",
-        "customer_id_uid" => customer.uid, "subtotal" => 1000.0, "cgst" => 90.0,
-        "sgst" => 90.0, "igst" => 0.0, "grand_total" => 1180.0,
-        "taxable_value" => 1000.0, "payment_type" => "credit"
+        "uid" => invoice_uid,
+        "invoice_no" => "RI-S-2026-0001",
+        "date" => "2026-12-11",
+        "customer_id_uid" => customer.uid,
+        "subtotal" => 1000.0,
+        "cgst" => 90.0,
+        "sgst" => 90.0,
+        "igst" => 0.0,
+        "grand_total" => 1180.0,
+        "taxable_value" => 1000.0,
+        "payment_type" => "credit"
       }),
       desk_row(82, "invoice_lines", line_uid, now, %{
-        "uid" => line_uid, "invoice_id_uid" => invoice_uid, "item_id_uid" => item_uid,
-        "qty" => 4.0, "rate" => 250.0, "tax_rate" => 18.0, "line_total" => 1000.0,
-        "discount_type" => "none", "discount_value" => 0.0, "discount_amount" => 0.0,
-        "invoice_discount_share" => 0.0, "taxable_value" => 1000.0
+        "uid" => line_uid,
+        "invoice_id_uid" => invoice_uid,
+        "item_id_uid" => item_uid,
+        "qty" => 4.0,
+        "rate" => 250.0,
+        "tax_rate" => 18.0,
+        "line_total" => 1000.0,
+        "discount_type" => "none",
+        "discount_value" => 0.0,
+        "discount_amount" => 0.0,
+        "invoice_discount_share" => 0.0,
+        "taxable_value" => 1000.0
       }),
       desk_row(83, "payments", pay_uid, now, %{
-        "uid" => pay_uid, "amount" => 500.0, "payment_method" => "cash",
-        "date" => "2026-12-11", "customer_id_uid" => customer.uid,
+        "uid" => pay_uid,
+        "amount" => 500.0,
+        "payment_method" => "cash",
+        "date" => "2026-12-11",
+        "customer_id_uid" => customer.uid,
         "invoice_id_uid" => invoice_uid
       })
     ]
@@ -187,11 +209,14 @@ defmodule RealinvoiceCloudWeb.SyncPaymentTest do
     token: token,
     customer: customer
   } do
-    row = payment_row(customer, %{"payload" => %{
-      "uid" => Ecto.UUID.generate(),
-      "amount" => 0,
-      "customer_id_uid" => customer.uid
-    }})
+    row =
+      payment_row(customer, %{
+        "payload" => %{
+          "uid" => Ecto.UUID.generate(),
+          "amount" => 0,
+          "customer_id_uid" => customer.uid
+        }
+      })
 
     assert %{"results" => [%{"status" => "refused"}]} = send_rows(token, [row])
     assert Repo.aggregate(Receipt, :count) == 0

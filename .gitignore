@@ -40,3 +40,7 @@ npm-debug.log
 
 # Files people upload (avatars). Never part of the source tree.
 /priv/uploads/
+
+# The desk-sync check's desk, built from the desktop's main branch: no lockfile kept.
+/test/e2e/desk_sync/desk/target/
+/test/e2e/desk_sync/desk/Cargo.lock
