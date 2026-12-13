@@ -14,7 +14,9 @@
 //!   check                              print what this desk holds, without syncing
 //!
 //! Every step but `check` then runs the real sync worker for `E2E_SYNC_SECS` seconds
-//! (default 5). The server and credentials come from the environment, never the command
+//! (default 7), polling every `E2E_POLL_SECS` (default 3): two cycles, four requests, well
+//! inside the server's per-desk rate limit (60 a minute) however quickly steps follow
+//! each other. The server and credentials come from the environment, never the command
 //! line: `E2E_ENDPOINT`, `E2E_TOKEN`, `E2E_SECRET`, and `E2E_SERIES` for the series tag.
 //!
 //! Each step prints one line of JSON.
@@ -26,7 +28,9 @@ use realinvoice_core::{sync, Db, NewCustomer, NewInvoice, NewInvoiceLine, NewIte
 use serde_json::{json, Map, Value};
 
 fn arg(a: &[String], i: usize) -> String {
-    a.get(i).cloned().unwrap_or_else(|| panic!("missing argument {i}"))
+    a.get(i)
+        .cloned()
+        .unwrap_or_else(|| panic!("missing argument {i}"))
 }
 
 fn env(name: &str) -> String {
@@ -34,7 +38,10 @@ fn env(name: &str) -> String {
 }
 
 fn bill(db: &mut Db, mobile: &str, code: &str) -> (i64, i64, Value) {
-    let customer = db.search_customer(mobile).unwrap().expect("customer on this desk");
+    let customer = db
+        .search_customer(mobile)
+        .unwrap()
+        .expect("customer on this desk");
     let item = db
         .search_item(code)
         .unwrap()
@@ -93,7 +100,8 @@ async fn main() {
     db.set_setting("node_id", &node).unwrap();
     db.set_setting(sync::ENDPOINT_KEY, &endpoint).unwrap();
     db.set_setting(sync::TOKEN_KEY, &token).unwrap();
-    db.set_setting(sync::SIGNING_SECRET_KEY, &env("E2E_SECRET")).unwrap();
+    db.set_setting(sync::SIGNING_SECRET_KEY, &env("E2E_SECRET"))
+        .unwrap();
     if let Ok(tag) = std::env::var("E2E_SERIES") {
         db.set_series_tag(&tag).expect("series tag");
     }
@@ -163,20 +171,22 @@ async fn main() {
         }
         "resend" => {
             let conn = rusqlite::Connection::open(&path).unwrap();
-            let n = conn.execute("UPDATE sync_queue SET synced_at = NULL", []).unwrap();
+            let n = conn
+                .execute("UPDATE sync_queue SET synced_at = NULL", [])
+                .unwrap();
             out.insert("resent".into(), json!(n));
         }
         "sync" => {}
         other => panic!("unknown step {other}"),
     }
 
-    let secs = std::env::var("E2E_SYNC_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(5);
+    let secs = env_secs("E2E_SYNC_SECS", 7);
     let db = Arc::new(Mutex::new(db));
     let config = SyncConfig {
         endpoint,
         node_id: node,
         token,
-        poll_interval: Duration::from_secs(1),
+        poll_interval: Duration::from_secs(env_secs("E2E_POLL_SECS", 3)),
         batch_size: 50,
         max_backoff: Duration::from_secs(2),
     };
@@ -197,6 +207,13 @@ async fn main() {
         }),
     );
     println!("{}", Value::Object(out));
+}
+
+fn env_secs(name: &str, default: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(default)
 }
 
 /// Everything the check needs, as JSON: one array of row objects per table.

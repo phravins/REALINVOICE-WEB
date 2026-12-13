@@ -31,9 +31,10 @@ mix phx.server                       # in another terminal
 mix run test/e2e/desk_sync/run.exs
 ```
 
-It takes about two minutes, mostly the desks' sync cycles. Each run registers two new
-desks and uses new mobiles and item codes, so it can be run again on the same database.
-It changes the company profile.
+It takes about three minutes, mostly the desks' sync cycles, which are spaced to stay well
+inside the per-desk rate limit (`E2E_POLL_SECS`, `E2E_SYNC_SECS`). Each run registers two
+new desks and uses new mobiles and item codes, so it can be run again on the same
+database. It changes the company profile.
 
 `E2E_ENDPOINT` points the desks elsewhere (default
 `http://localhost:4000/api/sync/v2`), and `E2E_DESK_BIN` names a desk binary built
