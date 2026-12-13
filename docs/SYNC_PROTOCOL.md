@@ -98,7 +98,9 @@ receives its signing secret by having its credentials rotated.
 
 ## Limits
 
-* At most 60 requests per minute per desk.
+* At most 120 requests per minute per desk. The desktop polls every two seconds, a
+  push and a pull each time (60 a minute even when idle), so this leaves it room to
+  catch up a backlog page by page or answer a Sync Now.
 * At most 30 failed authentications per minute per IP address.
 * Exceeding either gives `429 rate_limited` with a `Retry-After` header in
   seconds. Back off for that long.

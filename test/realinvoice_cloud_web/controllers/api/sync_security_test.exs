@@ -167,6 +167,22 @@ defmodule RealinvoiceCloudWeb.Api.SyncSecurityTest do
       assert limited.status == 429
       assert [_seconds] = get_resp_header(limited, "retry-after")
     end
+
+    # The desktop polls every 2 seconds and sends a push and a pull each time, so an
+    # idle desk already makes 60 requests a minute. A limit at that rate leaves no room
+    # to page through a backlog or answer Sync Now, and the desk sees 429s for nothing.
+    test "the shipped limit leaves a desk on the desktop's default poll room to spare" do
+      desk_rate_when_idle = div(60, 2) * 2
+
+      for env <- [:dev, :prod] do
+        limit =
+          "config/config.exs"
+          |> Config.Reader.read!(env: env)
+          |> get_in([:realinvoice_cloud, RealinvoiceCloud.Connectivity, :requests_per_minute])
+
+        assert limit >= 2 * desk_rate_when_idle, "#{env}: #{limit} a minute per desk"
+      end
+    end
   end
 
   describe "pull" do

@@ -38,7 +38,7 @@ defmodule RealinvoiceCloudWeb.Plugs.RequireSyncAuth do
     with :ok <- check_https(conn),
          {:ok, token} <- extract_token(conn),
          {:ok, node, which} <- authenticate(conn, token),
-         :ok <- limit(conn, {:node, node.id}, config(:requests_per_minute, 60)),
+         :ok <- limit(conn, {:node, node.id}, config(:requests_per_minute, 120)),
          {:ok, conn} <- check_signature(conn, node, which),
          :ok <- check_not_paused(node) do
       conn
