@@ -380,6 +380,7 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
     |> take(p, "gstin", "gstin", &text/1)
     |> take(p, "place_of_supply", "place_of_supply", &States.from_desk/1)
     |> take(p, "credit_limit", "credit_limit", &decimal(&1, 2))
+    |> take(p, "address", "address", &text/1)
   end
 
   defp desk_attrs("items", p) do
