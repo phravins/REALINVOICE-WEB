@@ -70,7 +70,7 @@ config :realinvoice_cloud, RealinvoiceCloud.Accounts.LoginThrottle,
 config :realinvoice_cloud, RealinvoiceCloud.Connectivity,
   signature_skew_seconds: 300,
   nonce_ttl_seconds: 900,
-  requests_per_minute: 60,
+  requests_per_minute: 120,
   auth_failures_per_minute: 30,
   rotation_grace_hours: 24,
   require_https: false
