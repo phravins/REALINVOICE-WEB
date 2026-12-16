@@ -409,6 +409,42 @@ defmodule RealinvoiceCloudWeb.SyncV2Test do
       assert stored.hsn_sac == "85444999"
     end
 
+    test "a desk's terms, reference, notes and reverse charge are kept", ctx do
+      header =
+        Map.merge(one_line_invoice(), %{
+          "due_date" => "2027-01-07",
+          "reference_no" => "  PO-4471 ",
+          "notes" => "Deliver to the side gate.",
+          "reverse_charge" => true
+        })
+
+      push_rows(ctx.till_token, [
+        row(10, "invoices", 30, header),
+        row(11, "invoice_lines", 90, line_payload(%{}))
+      ])
+
+      invoice = Repo.get_by!(Invoice, uid: header["uid"])
+      assert invoice.due_date == ~D[2027-01-07]
+      assert invoice.reference_no == "PO-4471"
+      assert invoice.notes == "Deliver to the side gate."
+      assert invoice.reverse_charge
+    end
+
+    test "an older desk that sends no terms leaves them empty", ctx do
+      header = one_line_invoice()
+
+      push_rows(ctx.till_token, [
+        row(10, "invoices", 30, header),
+        row(11, "invoice_lines", 90, line_payload(%{}))
+      ])
+
+      invoice = Repo.get_by!(Invoice, uid: header["uid"])
+      assert invoice.due_date == nil
+      assert invoice.reference_no == nil
+      assert invoice.notes == nil
+      refute invoice.reverse_charge
+    end
+
     test "a line from a desk that sends no code takes the item's", ctx do
       item = Repo.one!(from i in Item, where: i.item_code == "CBL-CAT6")
       item |> Ecto.Changeset.change(hsn_sac: "8544") |> Repo.update!()

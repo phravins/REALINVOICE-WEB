@@ -615,6 +615,12 @@ defmodule RealinvoiceCloud.Connectivity.DeskIngest do
       "date" => date(p["date"]),
       "customer_id" => customer_id,
       "payment_type" => payment_type(p["payment_type"]),
+      # The header a till's form now carries, as the office's own form does. Absent
+      # from an older till's payload, and then left empty, as before.
+      "due_date" => date(p["due_date"]),
+      "reference_no" => text(p["reference_no"]),
+      "notes" => text(p["notes"]),
+      "reverse_charge" => p["reverse_charge"] == true,
       "round_off" => round_off(amounts),
       "created_by" => created_by(p),
       "store_node_id" => node.name,
