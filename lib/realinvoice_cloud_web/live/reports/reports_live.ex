@@ -114,7 +114,7 @@ defmodule RealinvoiceCloudWeb.Reports.ReportsLive do
 
               <p class={[
                 "text-base font-semibold tabular-nums",
-                key in [:d90, :over90] and Decimal.gt?(@ageing[key], 0) && "text-destructive"
+                (key in [:d90, :over90] and Decimal.gt?(@ageing[key], 0)) && "text-destructive"
               ]}>
                 {money(@ageing[key])}
               </p>
